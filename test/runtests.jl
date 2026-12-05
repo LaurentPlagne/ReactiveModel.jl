@@ -738,7 +738,7 @@ end
 
     @test ReactiveModel.has_changed(def_sym.objective.objective, (t=1, scenario=1), (t=2, scenario=2)) == false
 
-    # Solve and verify zero allocation with auto-inferred model
+    # Solve in default (:dev) mode and verify zero allocation in :trim_safe mode
     lp = LinearProblem(ConstData(def, study_data), (t=1, scenario=1))
     sol1 = solve(lp, (t=1, scenario=1))
     @test is_optimal(sol1)
@@ -749,10 +749,16 @@ end
     @test primal(sol2, :x) == 7.0
 
     # A literal named tuple makes Julia 1.13 wrap this measurement in a fresh
-    # closure, including its dispatch-cache setup. Measure the warmed solve
-    # directly, with the same numerical transition and zero-byte assertion.
+    # closure, including its dispatch-cache setup. Measure the warmed :trim_safe
+    # solve directly, with the same numerical transition and zero-byte assertion.
+    lp_ts = LinearProblem(
+        ConstData(AutoInferenceModel(study_data; mode=Val(:trim_safe)), study_data),
+        (t=1, scenario=1),
+    )
+    solve(lp_ts, (t=1, scenario=1))
+    solve(lp_ts, (t=2, scenario=1))
     allocation_point = (t=1, scenario=1)
-    allocs = @allocated solve(lp, allocation_point)
+    allocs = @allocated solve(lp_ts, allocation_point)
     @test allocs == 0
 end
 
@@ -931,3 +937,4 @@ include("test_objective_composition.jl")
 include("test_architecture.jl")
 
 include("test_lifecycle.jl")
+include("test_execution_modes.jl")

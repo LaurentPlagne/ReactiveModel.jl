@@ -14,7 +14,6 @@ end
 struct _AssemblyBuffers
     lower_values::Vector{Float64}
     upper_values::Vector{Float64}
-    row_blocks::Vector{Tuple{Symbol,Any}}
     row_coefficients::Vector{Dict{Int,Float64}}
     row_rhs::Vector{Float64}
     objective_coefficients::Dict{Int,Float64}
@@ -27,7 +26,6 @@ function _assembly_buffers(workspace)
     return _AssemblyBuffers(
         workspace.lower_values,
         workspace.upper_values,
-        workspace.row_blocks,
         workspace.row_coefficients,
         workspace.row_rhs,
         workspace.objective_coefficients,
@@ -86,7 +84,6 @@ end
         rhs=Float64(rhs_value(block.constraint, job.data, job.point.value, key))
         push!(b.row_coefficients, coefficients)
         push!(b.row_rhs, rhs)
-        push!(b.row_blocks, (block.name, key))
         push!(constraints, _backend_row(coefficients, rhs, block.sense))
     end
     offset=length(b.row_rhs)-length(constraints)
@@ -105,7 +102,6 @@ function _build_direct_data!(const_data::ConstData, workspace::Workspace, pp)
         (
             buffers.lower_values,
             buffers.upper_values,
-            buffers.row_blocks,
             buffers.row_coefficients,
             buffers.row_rhs,
             buffers.objective_coefficients,

@@ -1,5 +1,7 @@
-Base.keys(c::VariableCollection) = keys(c.by_name)
-Base.keys(c::ConstraintCollection) = keys(c.by_name)
+Base.keys(c::VariableCollection{<:Tuple,<:NamedTuple}) = keys(c.by_name)
+Base.keys(c::ConstraintCollection{<:Tuple,<:NamedTuple}) = keys(c.by_name)
+Base.keys(c::_DevVariableCollection) = Tuple(b.name for b in c.blocks)
+Base.keys(c::_DevConstraintCollection) = Tuple(b.name for b in c.blocks)
 
 Base.getindex(c::VariableCollection, name::Symbol) = c.by_name[name]
 Base.getindex(c::ConstraintCollection, name::Symbol) = c.by_name[name]
@@ -14,23 +16,6 @@ end
 function Base.getproperty(c::ConstraintCollection, name::Symbol)
     return name === :blocks || name === :by_name ? getfield(c, name) : c.by_name[name]
 end
-
-@inline function _variable_bounds(
-    block::VariableBlock{K,V}, const_data::C, parameters::P, key::K
-) where {K,V,C,P}
-    return variable_bounds(block.variable, const_data.data, parameters.value, key)
-end
-
-@inline _has_changed(block::VariableBlock{K,V}, old::P, new::P) where {K,V,P} =
-    has_changed(block.variable, old.value, new.value)
-@inline _has_changed(block::ConstraintBlock{K,C}, old::P, new::P) where {K,C,P} =
-    has_changed(block.constraint, old.value, new.value)
-@inline _has_changed(objective::Objective{O}, old::P, new::P) where {O,P} =
-    has_changed(objective.objective, old.value, new.value)
-
-@inline _constraint_rhs(
-    block::ConstraintBlock{K,C}, const_data::D, parameters::P, key::K
-) where {K,C,D,P} = Float64(rhs_value(block.constraint, const_data.data, parameters.value, key))
 
 @inline function _emit_objective!(
     objective::Objective{O}, emit::_Emitter, const_data::C, parameters::P
@@ -76,8 +61,6 @@ mutable struct _UpdateScratch{F}
     lowers::Vector{Float64}
     uppers::Vector{Float64}
     rows::Vector{Int}
-    row_lowers::Vector{Float64}
-    row_uppers::Vector{Float64}
     changed_columns::Vector{Int}
     changed_costs::Vector{Float64}
     objective_coefficients::_BackendObjectiveCoefficients
@@ -96,8 +79,6 @@ function _UpdateScratch(variable_indices)
         Float64[],
         Float64[],
         Int[],
-        Float64[],
-        Float64[],
         changed_columns,
         changed_costs,
         _BackendObjectiveCoefficients(changed_columns, changed_costs),

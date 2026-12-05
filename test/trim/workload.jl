@@ -28,7 +28,7 @@ end
     @objective Min units + 0.25 * active
 end
 
-function lp_problem(n::Int; backend=HiGHSBackend())
+function lp_problem(n::Int; backend=HiGHSBackend(), mode=ReactiveModel._default_mode_val())
     data = (
         n=n,
         capacity=fill(10.0, n),
@@ -38,7 +38,7 @@ function lp_problem(n::Int; backend=HiGHSBackend())
         empty=Int[],
     )
     point = (a=1.0, rhs=1.0, cost=2.0, extra=0.0)
-    return LinearProblem(ConstData(TypedLP(data), data), point; backend)
+    return LinearProblem(ConstData(TypedLP(data; mode), data), point; backend)
 end
 
 function verify_lp(n::Int; backend=HiGHSBackend())

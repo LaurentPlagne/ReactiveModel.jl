@@ -10,9 +10,10 @@ This page explains the implementation choices and their costs; the
 
 | Layer | Responsibility | Source |
 | :--- | :--- | :--- |
+| Mode | Compile-time `Preferences.jl` selection (`:dev` vs `:trim_safe`) | `src/core/mode.jl` |
 | Definition | Families, keys, domains and numerical formulas | `src/core/definitions.jl` |
 | DSL | Validate syntax, normalize affine expressions, emit typed callbacks | `src/DSL/ast_utils.jl`, `src/DSL/codegen.jl` |
-| Execution | Fixed client boundary, typed callbacks and shared numeric kernels | `src/core/execution.jl`, `src/core/callbacks.jl`, `src/core/updates.jl` |
+| Execution | Homogeneous `:dev` engine, static `@cfunction` `:trim_safe` boundary, shared numeric kernels | `src/core/dev_mode.jl`, `src/core/execution.jl`, `src/core/callbacks.jl`, `src/core/updates.jl` |
 | Workspace | Generations, initial assembly and independent clones | `src/core/problem.jl`, `src/core/assembly.jl` |
 | Results | Live views, scalar queries, solve/recovery policy | `src/core/results.jl`, `src/core/solve.jl` |
 | Native interface | Common arrays, solver-specific operations and result accessors | `src/Backends/` |

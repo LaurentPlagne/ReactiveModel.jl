@@ -33,12 +33,13 @@ struct FaultyBounds <: AbstractVariable end
 RM.variable_bounds(::FaultyBounds, data, point, key) =
     point.bad ? (nothing,point.hi) : (point.lo,point.hi)
 
-function functional(variable, n; domain=:continuous)
+function functional(variable, n; domain=:continuous, mode=ReactiveModel._default_mode_val())
     definition = ProblemDefinition(
         variables=(x=VariableBlock(:x, 1:n, variable; domain),),
         constraints=(floor=ConstraintBlock(:floor, 1:n, :ge,
             (e,d,p,k)->set_coeff!(e,:x,k,1.0), (d,p,k)->-100.0),),
         objective=Objective(:max, (e,d,p)->foreach(k->set_coeff!(e,:x,k,p.cost), 1:d.n)),
+        mode=mode,
     )
     return ConstData(definition, (n=n,))
 end
@@ -65,12 +66,12 @@ end
 end
 
 @testset "Helper and functional pairs match DSL literals in build and updates" begin
-    for T in (Int,Float32), Backend in (ClpBackend,HiGHSBackend)
+    for mode in (Val(:dev), Val(:trim_safe)), T in (Int,Float32), Backend in (ClpBackend,HiGHSBackend)
         data=(n=4,)
         points=((lo=T(0),hi=T(5),cost=1.0), (lo=T(2),hi=T(4),cost=-1.0),
                 (lo=T(0),hi=T(5),cost=1.0))
-        sources=(ConstData(HelperBounds(data),data), ConstData(LiteralBounds(data),data),
-                 functional(FullBounds(),4), functional(SeparateBounds(),4))
+        sources=(ConstData(HelperBounds(data; mode),data), ConstData(LiteralBounds(data; mode),data),
+                 functional(FullBounds(),4; mode), functional(SeparateBounds(),4; mode))
         for source in sources
             lp=LinearProblem(source,first(points); backend=Backend(),safe_mode=true)
             for point in points
@@ -80,7 +81,7 @@ end
                 @test all(k->primal(solution,:x,k)==expected,1:4)
                 @test eltype(lp.workspace.lower_values)===Float64
             end
-            @test allocated_sweep(lp,points)==0
+            mode isa Val{:trim_safe} && (@test allocated_sweep(lp,points)==0)
             clone=similar(lp)
             @test objective_value(clone,points[2])==-8.0
             rebuild!(lp;parameters=points[2])

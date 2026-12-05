@@ -25,6 +25,7 @@ struct VarKey{K}
     block::Symbol
     key::K
 end
+Base.convert(::Type{VarKey{K}}, k::VarKey) where {K} = VarKey{K}(k.block, k.key)
 Base.isequal(a::VarKey, b::VarKey) = a.block === b.block && isequal(a.key, b.key)
 Base.:(==)(a::VarKey, b::VarKey) = isequal(a, b)
 Base.hash(k::VarKey, seed::UInt) = hash(k.key, hash(k.block, seed))
@@ -38,7 +39,7 @@ _KeyIndex(::Type{K}) where {K} = _KeyIndex(Dict{VarKey{K},Int}(), Dict{Symbol,K}
 
 function _index_family!(index::_KeyIndex{K}, name::Symbol, keys::Vector{K}, offset) where {K}
     for (i, key) in enumerate(keys)
-        index.positions[VarKey(name, key)] = offset+i
+        index.positions[VarKey{K}(name, key)] = offset+i
     end
     length(keys)==1 && (index.scalar_keys[name]=only(keys))
     return index
@@ -535,24 +536,154 @@ function compose_objectives(a::Objective, b::Objective, rest::Objective...)
     return Objective(a.sense, _CompositeObjective(map(objective -> objective.objective, objectives)))
 end
 
+mutable struct _DevVariableBlock
+    name::Symbol
+    keys::Any
+    key_type::DataType
+    positions::Dict{Any,Int}
+    variable::Any
+    domain::Symbol
+end
+
+mutable struct _DevConstraintBlock
+    name::Symbol
+    keys::Any
+    key_type::DataType
+    positions::Dict{Any,Int}
+    sense::Symbol
+    constraint::Any
+end
+
+@noinline function _dev_variable_block(
+    name::Symbol,
+    @nospecialize(index_space),
+    @nospecialize(variable::AbstractVariable);
+    domain::Symbol=:continuous,
+)
+    typed_keys = vec([x for x in index_space])
+    K = eltype(typed_keys)
+    isconcretetype(K) ||
+        throw(ArgumentError("keys of variable block $name must have one concrete type"))
+    domain ∈ (:continuous, :integer, :binary) ||
+        throw(ArgumentError("unknown variable domain $domain"))
+    positions = Dict{Any,Int}()
+    sizehint!(positions, length(typed_keys))
+    for (i, k) in enumerate(typed_keys)
+        haskey(positions, k) && throw(ArgumentError("duplicate key in variable block $name"))
+        positions[k] = i
+    end
+    return _DevVariableBlock(name, typed_keys, K, positions, variable, domain)
+end
+
+@noinline function _dev_variable_block_from_space(
+    name::Symbol,
+    @nospecialize(variable::AbstractVariable),
+    @nospecialize(data);
+    domain::Symbol=:continuous,
+)
+    return _dev_variable_block(name, iteration_space(variable, data), variable; domain)
+end
+
+@noinline function _dev_constraint_block(
+    name::Symbol,
+    @nospecialize(index_space),
+    sense::Symbol,
+    @nospecialize(constraint::AbstractConstraint),
+)
+    sense ∈ (:eq, :le, :ge) || throw(ArgumentError("constraint sense must be :eq, :le or :ge"))
+    typed_keys = vec([x for x in index_space])
+    K = eltype(typed_keys)
+    isconcretetype(K) ||
+        throw(ArgumentError("keys of constraint block $name must have one concrete type"))
+    positions = Dict{Any,Int}()
+    sizehint!(positions, length(typed_keys))
+    for (i, k) in enumerate(typed_keys)
+        haskey(positions, k) && throw(ArgumentError("duplicate key in constraint block $name"))
+        positions[k] = i
+    end
+    return _DevConstraintBlock(name, typed_keys, K, positions, sense, constraint)
+end
+
+@noinline function _dev_constraint_block_from_space(
+    name::Symbol,
+    @nospecialize(constraint::AbstractConstraint),
+    @nospecialize(data),
+)
+    return _dev_constraint_block(
+        name, iteration_space(constraint, data), constraint_sense(constraint), constraint
+    )
+end
+
+function _to_dev_variable_block(block::_DevVariableBlock)
+    return block
+end
+@noinline function _to_dev_variable_block(@nospecialize(block::VariableBlock))
+    positions = Dict{Any,Int}(k => i for (i, k) in enumerate(block.keys))
+    return _DevVariableBlock(
+        block.name, block.keys, eltype(block.keys), positions, block.variable, block.domain
+    )
+end
+
+function _to_dev_constraint_block(block::_DevConstraintBlock)
+    return block
+end
+@noinline function _to_dev_constraint_block(@nospecialize(block::ConstraintBlock))
+    positions = Dict{Any,Int}(k => i for (i, k) in enumerate(block.keys))
+    return _DevConstraintBlock(
+        block.name, block.keys, eltype(block.keys), positions, block.sense, block.constraint
+    )
+end
+
 """
-Typed variable-family schema. `blocks` and `by_name` refer to the same block
-objects in traversal and named-access forms. Keys and cardinalities remain
-runtime data; the set of families and callback types is part of this schema's
-type. Numerical lookup/emitter types intentionally do not retain this schema.
+Typed or homogeneous (`:dev`) variable-family schema. `blocks` and `by_name`
+refer to the same block objects in traversal and named-access forms.
 """
-struct VariableCollection{B<:Tuple,N<:NamedTuple}
+struct VariableCollection{
+    B<:Union{Tuple,Vector{_DevVariableBlock}},
+    N<:Union{NamedTuple,Dict{Symbol,_DevVariableBlock}},
+}
     blocks::B
     by_name::N
 end
 
-"""Typed constraint-family schema, with traversal and named views of the same blocks."""
-struct ConstraintCollection{B<:Tuple,N<:NamedTuple}
+"""Typed or homogeneous (`:dev`) constraint-family schema."""
+struct ConstraintCollection{
+    B<:Union{Tuple,Vector{_DevConstraintBlock}},
+    N<:Union{NamedTuple,Dict{Symbol,_DevConstraintBlock}},
+}
     blocks::B
     by_name::N
 end
 
-function _assign_name!(block::Union{VariableBlock,ConstraintBlock}, name::Symbol)
+const _DevVariableCollection =
+    VariableCollection{Vector{_DevVariableBlock},Dict{Symbol,_DevVariableBlock}}
+const _DevConstraintCollection =
+    ConstraintCollection{Vector{_DevConstraintBlock},Dict{Symbol,_DevConstraintBlock}}
+
+function _dev_variable_collection(blocks::Vector{_DevVariableBlock})
+    by_name = Dict{Symbol,_DevVariableBlock}()
+    sizehint!(by_name, length(blocks))
+    for b in blocks
+        haskey(by_name, b.name) && throw(ArgumentError("duplicate family name $(b.name)"))
+        by_name[b.name] = b
+    end
+    return VariableCollection(blocks, by_name)
+end
+
+function _dev_constraint_collection(blocks::Vector{_DevConstraintBlock})
+    by_name = Dict{Symbol,_DevConstraintBlock}()
+    sizehint!(by_name, length(blocks))
+    for b in blocks
+        haskey(by_name, b.name) && throw(ArgumentError("duplicate family name $(b.name)"))
+        by_name[b.name] = b
+    end
+    return ConstraintCollection(blocks, by_name)
+end
+
+function _assign_name!(
+    block::Union{VariableBlock,ConstraintBlock,_DevVariableBlock,_DevConstraintBlock},
+    name::Symbol,
+)
     if block.name === _UNNAMED_BLOCK
         block.name = name
     elseif block.name !== name
@@ -561,8 +692,63 @@ function _assign_name!(block::Union{VariableBlock,ConstraintBlock}, name::Symbol
     return block
 end
 
-_collection(::Type{VariableCollection}, value::VariableCollection) = value
-_collection(::Type{ConstraintCollection}, value::ConstraintCollection) = value
+_collection(::Type{VariableCollection}, value::VariableCollection{<:Tuple,<:NamedTuple}) = value
+_collection(::Type{ConstraintCollection}, value::ConstraintCollection{<:Tuple,<:NamedTuple}) = value
+function _collection(::Type{VariableCollection}, ::_DevVariableCollection)
+    throw(
+        ArgumentError(
+            "cannot build a :trim_safe ProblemDefinition from a :dev VariableCollection; pass mode=:trim_safe when constructing it"
+        ),
+    )
+end
+function _collection(::Type{ConstraintCollection}, ::_DevConstraintCollection)
+    throw(
+        ArgumentError(
+            "cannot build a :trim_safe ProblemDefinition from a :dev ConstraintCollection; pass mode=:trim_safe when constructing it"
+        ),
+    )
+end
+
+_dev_collection(::Type{VariableCollection}, value::_DevVariableCollection) = value
+_dev_collection(::Type{ConstraintCollection}, value::_DevConstraintCollection) = value
+@noinline function _dev_collection(::Type{VariableCollection}, @nospecialize(value::VariableCollection))
+    blocks = _DevVariableBlock[_to_dev_variable_block(b) for b in value.blocks]
+    return _dev_variable_collection(blocks)
+end
+@noinline function _dev_collection(::Type{ConstraintCollection}, @nospecialize(value::ConstraintCollection))
+    blocks = _DevConstraintBlock[_to_dev_constraint_block(b) for b in value.blocks]
+    return _dev_constraint_collection(blocks)
+end
+@noinline function _dev_collection(::Type{VariableCollection}, @nospecialize(nt::NamedTuple))
+    blocks = _DevVariableBlock[]
+    sizehint!(blocks, length(nt))
+    for name in keys(nt)
+        raw = getfield(nt, name)
+        raw isa Union{VariableBlock,_DevVariableBlock} ||
+            throw(ArgumentError("variables must contain VariableBlock entries, got $(typeof(raw))"))
+        _assign_name!(raw, name)
+        push!(blocks, _to_dev_variable_block(raw))
+    end
+    return _dev_variable_collection(blocks)
+end
+@noinline function _dev_collection(::Type{ConstraintCollection}, @nospecialize(nt::NamedTuple))
+    blocks = _DevConstraintBlock[]
+    sizehint!(blocks, length(nt))
+    for name in keys(nt)
+        raw = getfield(nt, name)
+        raw isa Union{ConstraintBlock,_DevConstraintBlock} ||
+            throw(ArgumentError("constraints must contain ConstraintBlock entries, got $(typeof(raw))"))
+        _assign_name!(raw, name)
+        push!(blocks, _to_dev_constraint_block(raw))
+    end
+    return _dev_constraint_collection(blocks)
+end
+function _dev_collection(::Type{VariableCollection}, value)
+    throw(ArgumentError("variables must be a NamedTuple or VariableCollection"))
+end
+function _dev_collection(::Type{ConstraintCollection}, value)
+    throw(ArgumentError("constraints must be a NamedTuple or ConstraintCollection"))
+end
 
 function _merge_family_names(a::NamedTuple, b::NamedTuple)
     for name in keys(a)
@@ -571,8 +757,15 @@ function _merge_family_names(a::NamedTuple, b::NamedTuple)
     return merge(a, b)
 end
 
-function Base.merge(a::VariableCollection, b::VariableCollection)
+function Base.merge(
+    a::VariableCollection{<:Tuple,<:NamedTuple}, b::VariableCollection{<:Tuple,<:NamedTuple}
+)
     return VariableCollection((a.blocks..., b.blocks...), _merge_family_names(a.by_name, b.by_name))
+end
+function Base.merge(a::VariableCollection, b::VariableCollection)
+    da = _dev_collection(VariableCollection, a)
+    db = _dev_collection(VariableCollection, b)
+    return _dev_variable_collection(vcat(da.blocks, db.blocks))
 end
 function Base.merge(
     a::VariableCollection, b::VariableCollection, c::VariableCollection, rest::VariableCollection...
@@ -580,10 +773,17 @@ function Base.merge(
     return foldl(merge, (c, rest...); init=merge(a, b))
 end
 
-function Base.merge(a::ConstraintCollection, b::ConstraintCollection)
+function Base.merge(
+    a::ConstraintCollection{<:Tuple,<:NamedTuple}, b::ConstraintCollection{<:Tuple,<:NamedTuple}
+)
     return ConstraintCollection(
         (a.blocks..., b.blocks...), _merge_family_names(a.by_name, b.by_name)
     )
+end
+function Base.merge(a::ConstraintCollection, b::ConstraintCollection)
+    da = _dev_collection(ConstraintCollection, a)
+    db = _dev_collection(ConstraintCollection, b)
+    return _dev_constraint_collection(vcat(da.blocks, db.blocks))
 end
 function Base.merge(
     a::ConstraintCollection,
@@ -594,10 +794,14 @@ function Base.merge(
     return foldl(merge, (c, rest...); init=merge(a, b))
 end
 
-function Base.filter(f::Function, c::ConstraintCollection)
+function Base.filter(f::Function, c::ConstraintCollection{<:Tuple,<:NamedTuple})
     blocks = filter(b -> f(b.name), c.blocks)
     nt = NamedTuple{map(b -> b.name, blocks)}(blocks)
     return ConstraintCollection(blocks, nt)
+end
+function Base.filter(f::Function, c::_DevConstraintCollection)
+    blocks = _DevConstraintBlock[b for b in c.blocks if f(b.name)]
+    return _dev_constraint_collection(blocks)
 end
 
 function _collection(::Type{VariableCollection}, nt::NamedTuple)
@@ -618,19 +822,18 @@ function _collection(::Type{ConstraintCollection}, value)
 end
 
 """
-    ProblemDefinition(; variables, constraints, objective)
+    ProblemDefinition(; variables, constraints, objective, mode=execution_mode())
 
 The fixed mathematical structure of an LP. `variables` and `constraints` are
 named tuples of blocks; their keys become the public mathematical family names.
 `objective` is an [`Objective`](@ref).
 
-Construct a family for each distinct mathematical rule, and use its index space
-for repeated rows/columns with that rule. A thousand keys in one family share
-one callback specialization. A thousand distinct family/callback types can
-require substantially more client compilation. This representation preserves
-static callback reachability for trimming; it does not promise compilation cost
-independent of the number of distinct rules. Once a problem is built, family
-names, keys, domains and callback definitions must remain fixed.
+In `:dev` mode (the default), family collections use homogeneous vectors so client
+models compile rapidly regardless of the number of distinct rules while preserving
+all key, domain and `isbits` contracts. In `:trim_safe` mode, family collections
+retain concrete tuple schemas for static callback reachability under
+`juliac --trim=safe`. Once a problem is built, family names, keys, domains and
+callback definitions must remain fixed.
 """
 struct ProblemDefinition{V<:VariableCollection,C<:ConstraintCollection,O<:Objective}
     variables::V
@@ -638,12 +841,23 @@ struct ProblemDefinition{V<:VariableCollection,C<:ConstraintCollection,O<:Object
     objective::O
 end
 
-function ProblemDefinition(; variables, constraints, objective)
+function _problem_definition(variables, constraints, objective, ::Val{:trim_safe})
     return ProblemDefinition(
         _collection(VariableCollection, variables),
         _collection(ConstraintCollection, constraints),
         objective,
     )
+end
+function _problem_definition(variables, constraints, objective, ::Val{:dev})
+    return ProblemDefinition(
+        _dev_collection(VariableCollection, variables),
+        _dev_collection(ConstraintCollection, constraints),
+        objective,
+    )
+end
+
+function ProblemDefinition(; variables, constraints, objective, mode=_default_mode_val())
+    return _problem_definition(variables, constraints, objective, _normalize_mode(mode))
 end
 
 """

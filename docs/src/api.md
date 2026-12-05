@@ -19,6 +19,8 @@ ProblemDefinition
 LinearProblem
 Workspace
 SolveError
+execution_mode
+set_execution_mode!
 ```
 
 ## Declarative DSL

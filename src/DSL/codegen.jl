@@ -97,7 +97,7 @@ function _extract_param_deps(expr, param_sym::Symbol)
 end
 
 function _formula_param_deps(expr, setup_stmts, param_sym)
-    setup = _filter_setup_stmts(setup_stmts, expr)
+    setup = [_stmt_expr(s) for s in _filter_setup_stmts(setup_stmts, expr)]
     _extract_param_deps(Expr(:block, setup..., expr), param_sym)
 end
 
@@ -225,21 +225,39 @@ function _assigned_symbols(stmt)
     return syms
 end
 
+function _stmt_expr(s)
+    return s isa Tuple ? s[2] : s
+end
+
+function _emit_setup_stmts(filtered)
+    out = Any[]
+    for item in filtered
+        if item isa Tuple
+            push!(out, item[1])
+            push!(out, item[2])
+        else
+            push!(out, item)
+        end
+    end
+    return out
+end
+
 function _filter_setup_stmts(setup_stmts, expr)
     isempty(setup_stmts) && return setup_stmts
     used_in_expr = _extract_symbols(expr)
     stmt_info = []
-    for s in setup_stmts
+    for item in setup_stmts
+        s = _stmt_expr(item)
         defs = _assigned_symbols(s)
         uses = _extract_symbols(s isa Expr && s.head === :(=) ? s.args[2] : s)
-        push!(stmt_info, (s, defs, uses))
+        push!(stmt_info, (item, defs, uses))
     end
     needed_syms = copy(used_in_expr)
     needed_indices = Set{Int}()
     changed = true
     while changed
         changed = false
-        for (idx, (s, defs, uses)) in reverse(collect(enumerate(stmt_info)))
+        for (idx, (item, defs, uses)) in reverse(collect(enumerate(stmt_info)))
             if idx ∉ needed_indices
                 if isempty(defs) || !isempty(intersect(defs, needed_syms))
                     push!(needed_indices, idx)
@@ -250,6 +268,10 @@ function _filter_setup_stmts(setup_stmts, expr)
         end
     end
     return [stmt_info[idx][1] for idx in 1:length(stmt_info) if idx in needed_indices]
+end
+
+function _function_with_lnn(sig::Expr, lnn::LineNumberNode, stmts::Vector)
+    return Expr(:function, sig, Expr(:block, lnn, stmts...))
 end
 
 # ---------------------------------------------------------------------------
@@ -287,9 +309,10 @@ function _validate_model_structure(variables, constraints, setup, known_vars, da
         length(unique(names)) == length(names) || throw(ArgumentError("duplicate family name in @model"))
     end
     bindings = Set([data_sym, param_sym])
-    definitions = [_validate_setup_target(s.args[1]) for s in setup]
+    definitions = [_validate_setup_target(_stmt_expr(s).args[1]) for s in setup]
     pending = Set(Iterators.flatten(definitions))
-    for (stmt, names) in zip(setup, definitions)
+    for (item, names) in zip(setup, definitions)
+        stmt = _stmt_expr(item)
         length(unique(names)) == length(names) || throw(ArgumentError("duplicate name in setup assignment"))
         any(n -> n in bindings || n in known_vars, names) &&
             throw(ArgumentError("setup names cannot be reassigned or shadow model arguments or variables"))
@@ -302,7 +325,7 @@ function _validate_model_structure(variables, constraints, setup, known_vars, da
         setdiff!(pending, names)
     end
     for variable in variables
-        _, _, _, lower, upper, _, domain = variable
+        _, _, _, lower, upper, _, domain = variable[1:7]
         for value in (lower, upper, domain)
             _contains_variable(value, known_vars) && throw(ArgumentError("variable bounds and domains cannot depend on decision variables"))
             _validate_dsl_value(value)
@@ -327,22 +350,37 @@ function _validate_model_structure(variables, constraints, setup, known_vars, da
     end
 end
 
-function _iteration_space_method(struct_expr, data_sym, iters, filter_cond, setup_stmts)
+function _iteration_space_method(struct_expr, data_sym, iters, filter_cond, setup_stmts, lnn::LineNumberNode)
     if isempty(iters)
-        return :(ReactiveModel.iteration_space(::$struct_expr, $data_sym) = [0])
+        return _function_with_lnn(
+            :(ReactiveModel.iteration_space(::$struct_expr, $data_sym)),
+            lnn,
+            [:(return [0])],
+        )
     end
 
     iter_vars = [i[1] for i in iters]
     key_tuple = length(iter_vars) == 1 ? iter_vars[1] : Expr(:tuple, iter_vars...)
     comp_expr = _build_nested_comprehension(key_tuple, iters, filter_cond)
-    setup_iter = _filter_setup_stmts(setup_stmts, comp_expr)
-    return :(function ReactiveModel.iteration_space(::$struct_expr, $data_sym)
-        $(setup_iter...)
-        return $comp_expr
-    end)
+    setup_iter = _emit_setup_stmts(_filter_setup_stmts(setup_stmts, comp_expr))
+    return _function_with_lnn(
+        :(ReactiveModel.iteration_space(::$struct_expr, $data_sym)),
+        lnn,
+        Any[setup_iter..., lnn, :(return $comp_expr)],
+    )
 end
 
-function _build_model_expr(model_name::Symbol, data_sym::Symbol, param_sym::Symbol, body::Expr)
+function _macro_lnn(expr::Expr, fallback::LineNumberNode)
+    return (length(expr.args) >= 2 && expr.args[2] isa LineNumberNode) ? expr.args[2] : fallback
+end
+
+function _build_model_expr(
+    model_name::Symbol,
+    data_sym::Symbol,
+    param_sym::Symbol,
+    body::Expr,
+    source::LineNumberNode=LineNumberNode(1),
+)
     body.head === :block || throw(ArgumentError("@model requires a begin/end block"))
     data_sym !== param_sym || throw(ArgumentError("data and parameter argument names must differ"))
     setup_stmts = []
@@ -352,10 +390,15 @@ function _build_model_expr(model_name::Symbol, data_sym::Symbol, param_sym::Symb
     known_vars = Set{Symbol}()
 
     # 1. First pass: identify all variables
+    current_lnn = source
     for line in body.args
-        line isa LineNumberNode && continue
+        if line isa LineNumberNode
+            current_lnn = line
+            continue
+        end
         if line isa Expr && line.head === :macrocall
             mname = line.args[1]
+            decl_lnn = _macro_lnn(line, current_lnn)
             if mname === Symbol("@variable")
                 length(line.args) >= 3 || throw(ArgumentError("@variable requires a declaration"))
                 decl = line.args[3]
@@ -364,7 +407,7 @@ function _build_model_expr(model_name::Symbol, data_sym::Symbol, param_sym::Symb
                 when_cond, _, _ = _parse_when_args(line.args[4:end]; allow_domain=true, context=:variable)
                 domain = _parse_variable_domain(line.args[4:end])
                 push!(known_vars, vname)
-                push!(variables, (vname, iters, filter_cond, l_expr, u_expr, when_cond, domain))
+                push!(variables, (vname, iters, filter_cond, l_expr, u_expr, when_cond, domain, decl_lnn))
             elseif mname in (Symbol("@external_variables"), Symbol("@known_variables"))
                 length(line.args) >= 3 || throw(ArgumentError("external variables require at least one name"))
                 for v in line.args[3:end]
@@ -385,10 +428,15 @@ function _build_model_expr(model_name::Symbol, data_sym::Symbol, param_sym::Symb
     end
 
     # 2. Second pass: constraints, objective, and setup statements
+    current_lnn = source
     for line in body.args
-        line isa LineNumberNode && continue
+        if line isa LineNumberNode
+            current_lnn = line
+            continue
+        end
         if line isa Expr && line.head === :macrocall
             mname = line.args[1]
+            decl_lnn = _macro_lnn(line, current_lnn)
             if mname in (Symbol("@variable"), Symbol("@external_variables"), Symbol("@known_variables"))
                 # Already collected
                 continue
@@ -400,13 +448,20 @@ function _build_model_expr(model_name::Symbol, data_sym::Symbol, param_sym::Symb
                 cname, iters, filter_cond = parse_domain_ref(ref_expr)
                 eq_expr = line.args[4]
                 if eq_expr isa Expr && eq_expr.head === :block
-                    eq_lines = [l for l in eq_expr.args if !(l isa LineNumberNode)]
+                    eq_lines = []
+                    for l in eq_expr.args
+                        if l isa LineNumberNode
+                            decl_lnn = l
+                        else
+                            push!(eq_lines, l)
+                        end
+                    end
                     length(eq_lines) == 1 || throw(ArgumentError("@constraint expects exactly one relation"))
                     eq_expr = only(eq_lines)
                 end
                 sense, lhs, rhs = split_relation(eq_expr)
                 _, lhs_cond, rhs_cond = _parse_when_args(line.args[5:end])
-                push!(constraints, (cname, iters, filter_cond, sense, lhs, rhs, lhs_cond, rhs_cond))
+                push!(constraints, (cname, iters, filter_cond, sense, lhs, rhs, lhs_cond, rhs_cond, decl_lnn))
             elseif mname === Symbol("@objective")
                 length(line.args) >= 4 || throw(ArgumentError("@objective requires a sense and one expression"))
                 # @objective Min / Max expr
@@ -417,24 +472,31 @@ function _build_model_expr(model_name::Symbol, data_sym::Symbol, param_sym::Symb
                 obj_sense = (sense in (:Min, :min, :minimize)) ? :min : :max
                 obj_expr = line.args[4]
                 if obj_expr isa Expr && obj_expr.head === :block
-                    obj_lines = [l for l in obj_expr.args if !(l isa LineNumberNode)]
+                    obj_lines = []
+                    for l in obj_expr.args
+                        if l isa LineNumberNode
+                            decl_lnn = l
+                        else
+                            push!(obj_lines, l)
+                        end
+                    end
                 else
                     obj_lines = [obj_expr]
                 end
                 when_cond, _, _ = _parse_when_args(line.args[5:end]; context=:objective)
-                objective = (obj_sense, obj_lines, when_cond)
+                objective = (obj_sense, obj_lines, when_cond, decl_lnn)
             else
                 throw(ArgumentError("unsupported macro inside @model: $mname"))
             end
         else
             line isa Expr && line.head === :(=) && length(line.args) == 2 ||
                 throw(ArgumentError("@model accepts declarations and setup assignments; loops, statements and conditional declarations are unsupported"))
-            push!(setup_stmts, line)
+            push!(setup_stmts, (current_lnn, line))
         end
     end
 
     _validate_model_structure(variables, constraints, setup_stmts, known_vars, data_sym, param_sym)
-    for (_, _, _, _, lhs, rhs, _, _) in constraints
+    for (_, _, _, _, lhs, rhs, _, _, _) in constraints
         _validate_dsl_value(lhs)
         _validate_dsl_value(rhs)
     end
@@ -444,62 +506,67 @@ function _build_model_expr(model_name::Symbol, data_sym::Symbol, param_sym::Symb
     emitter = gensym(:emit)
     scalar_key = gensym(:key)
 
-    model_identity = gensym(Symbol(model_name, "_Identity"))
-    emitted_code = [:(struct $model_identity end)]
+    # Deterministic module-scoped identity preserves incremental Revise/REPL edits
+    # without invalidating unchanged VariableTag/ConstraintTag specializations.
+    model_identity = Symbol("##ReactiveModel_Identity_", model_name)
+    emitted_code = Any[:(struct $model_identity end)]
     push!(emitted_code, :(ReactiveModel._model_display_name(::Type{$model_identity}) = $(QuoteNode(model_name))))
 
     # 3. Variable emission
     var_block_fields = []
-    for (vname, iters, filter_cond, l_expr, u_expr, when_cond, domain) in variables
+    for (vname, iters, filter_cond, l_expr, u_expr, when_cond, domain, v_lnn) in variables
         struct_expr = :(ReactiveModel.VariableTag{$model_identity, $(QuoteNode(vname))})
 
         # iteration_space
         push!(
             emitted_code,
-            _iteration_space_method(struct_expr, data_sym, iters, filter_cond, setup_stmts),
+            _iteration_space_method(struct_expr, data_sym, iters, filter_cond, setup_stmts, v_lnn),
         )
 
-        # variable_bounds
-        is_const_bounds = (l_expr isa Number) && (u_expr isa Number)
+        # variable_bounds (canonical 4-arg form so interactive edits always overwrite in-place)
         return_bounds_expr = (u_expr === nothing) ? :($l_expr) : :(Float64($l_expr), Float64($u_expr))
-        if is_const_bounds && isempty(iters)
-            push!(emitted_code, :(ReactiveModel.variable_bounds(::$struct_expr) = (Float64($l_expr), Float64($u_expr))))
-        elseif isempty(iters)
-            setup_bounds = _filter_setup_stmts(setup_stmts, return_bounds_expr)
-            push!(emitted_code, :(function ReactiveModel.variable_bounds(::$struct_expr, $data_sym, $param_sym, $scalar_key)
-                $(setup_bounds...)
-                return $return_bounds_expr
-            end))
+        key_arg = if isempty(iters)
+            scalar_key
         else
             iter_vars = [i[1] for i in iters]
-            key_arg = length(iter_vars) == 1 ? iter_vars[1] : Expr(:tuple, iter_vars...)
-            setup_bounds = _filter_setup_stmts(setup_stmts, return_bounds_expr)
-            push!(emitted_code, :(function ReactiveModel.variable_bounds(::$struct_expr, $data_sym, $param_sym, $key_arg)
-                $(setup_bounds...)
-                return $return_bounds_expr
-            end))
+            length(iter_vars) == 1 ? iter_vars[1] : Expr(:tuple, iter_vars...)
         end
+        setup_bounds = _emit_setup_stmts(_filter_setup_stmts(setup_stmts, return_bounds_expr))
+        push!(
+            emitted_code,
+            _function_with_lnn(
+                :(ReactiveModel.variable_bounds(::$struct_expr, $data_sym, $param_sym, $key_arg)),
+                v_lnn,
+                Any[setup_bounds..., v_lnn, :(return $return_bounds_expr)],
+            ),
+        )
 
         final_when_cond = if when_cond !== nothing
             _normalize_when_cond(when_cond, param_sym, setup_stmts)
         else
             _deps_to_condition(_formula_param_deps(Expr(:tuple, l_expr, u_expr), setup_stmts, param_sym))
         end
-        push!(emitted_code, :(ReactiveModel.has_changed(::$struct_expr, o, n) = $final_when_cond))
+        push!(
+            emitted_code,
+            _function_with_lnn(
+                :(ReactiveModel.has_changed(::$struct_expr, o, n)),
+                v_lnn,
+                Any[:(return $final_when_cond)],
+            ),
+        )
 
-        push!(var_block_fields, (vname, :(ReactiveModel.VariableBlock(
-            $(QuoteNode(vname)), $struct_expr(), $data_sym; domain=$domain))))
+        push!(var_block_fields, (vname, struct_expr, domain))
     end
 
     # 4. Constraint emission
     ctr_block_fields = []
-    for (cname, iters, filter_cond, sense, lhs, rhs, lhs_cond, rhs_cond) in constraints
+    for (cname, iters, filter_cond, sense, lhs, rhs, lhs_cond, rhs_cond, c_lnn) in constraints
         struct_expr = :(ReactiveModel.ConstraintTag{$model_identity, $(QuoteNode(cname))})
 
         # iteration_space
         push!(
             emitted_code,
-            _iteration_space_method(struct_expr, data_sym, iters, filter_cond, setup_stmts),
+            _iteration_space_method(struct_expr, data_sym, iters, filter_cond, setup_stmts, c_lnn),
         )
 
         # constraint_sense
@@ -513,21 +580,36 @@ function _build_model_expr(model_name::Symbol, data_sym::Symbol, param_sym::Symb
         normalized_rhs = :(-($rhs_constant) - ($lhs_constant))
         iter_vars = [i[1] for i in iters]
         key_arg = isempty(iters) ? scalar_key : (length(iter_vars) == 1 ? iter_vars[1] : Expr(:tuple, iter_vars...))
-        setup_lhs = _filter_setup_stmts(setup_stmts, Expr(:block, lhs_stmts...))
-        push!(emitted_code, :(function ReactiveModel.lhs_terms!(::$struct_expr, $emitter, $data_sym, $param_sym, $key_arg)
-            $(setup_lhs...)
-            $(lhs_stmts...)
-        end))
+        setup_lhs = _emit_setup_stmts(_filter_setup_stmts(setup_stmts, Expr(:block, lhs_stmts...)))
+        push!(
+            emitted_code,
+            _function_with_lnn(
+                :(ReactiveModel.lhs_terms!(::$struct_expr, $emitter, $data_sym, $param_sym, $key_arg)),
+                c_lnn,
+                Any[setup_lhs..., c_lnn, lhs_stmts..., :(return nothing)],
+            ),
+        )
 
-        # rhs_value
+        # rhs_value (canonical 4-arg form so interactive edits always overwrite in-place)
         if lhs_constant == 0.0 && rhs_constant == 0.0
-            push!(emitted_code, :(ReactiveModel.rhs_value(::$struct_expr) = 0.0))
+            push!(
+                emitted_code,
+                _function_with_lnn(
+                    :(ReactiveModel.rhs_value(::$struct_expr, $data_sym, $param_sym, $key_arg)),
+                    c_lnn,
+                    Any[:(return 0.0)],
+                ),
+            )
         else
-            setup_rhs = _filter_setup_stmts(setup_stmts, normalized_rhs)
-            push!(emitted_code, :(function ReactiveModel.rhs_value(::$struct_expr, $data_sym, $param_sym, $key_arg)
-                $(setup_rhs...)
-                return Float64($normalized_rhs)
-            end))
+            setup_rhs = _emit_setup_stmts(_filter_setup_stmts(setup_stmts, normalized_rhs))
+            push!(
+                emitted_code,
+                _function_with_lnn(
+                    :(ReactiveModel.rhs_value(::$struct_expr, $data_sym, $param_sym, $key_arg)),
+                    c_lnn,
+                    Any[setup_rhs..., c_lnn, :(return Float64($normalized_rhs))],
+                ),
+            )
         end
 
         final_lhs_cond = if lhs_cond !== nothing
@@ -542,55 +624,153 @@ function _build_model_expr(model_name::Symbol, data_sym::Symbol, param_sym::Symb
             _deps_to_condition(_formula_param_deps(normalized_rhs, setup_stmts, param_sym))
         end
 
-        push!(emitted_code, :(ReactiveModel.lhs_has_changed(::$struct_expr, o, n) = $final_lhs_cond))
-        push!(emitted_code, :(ReactiveModel.rhs_has_changed(::$struct_expr, o, n) = $final_rhs_cond))
+        push!(
+            emitted_code,
+            _function_with_lnn(
+                :(ReactiveModel.lhs_has_changed(::$struct_expr, o, n)),
+                c_lnn,
+                Any[:(return $final_lhs_cond)],
+            ),
+        )
+        push!(
+            emitted_code,
+            _function_with_lnn(
+                :(ReactiveModel.rhs_has_changed(::$struct_expr, o, n)),
+                c_lnn,
+                Any[:(return $final_rhs_cond)],
+            ),
+        )
 
-        push!(ctr_block_fields, (cname, :(ReactiveModel.ConstraintBlock($(QuoteNode(cname)), $struct_expr(), $data_sym))))
+        push!(ctr_block_fields, (cname, struct_expr))
     end
 
     # 5. Objective emission
-    obj_expr_val = :(ReactiveModel.Objective(:min, (eq, d, s) -> nothing))
+    obj_struct_expr = :(ReactiveModel.ObjectiveTag{$model_identity})
+    obj_sense = :min
     if objective !== nothing
-        obj_sense, obj_lines, obj_when_cond = objective
-        obj_struct_expr = :(ReactiveModel.ObjectiveTag{$model_identity})
+        obj_sense, obj_lines, obj_when_cond, obj_lnn = objective
         obj_stmts = []
         length(obj_lines) == 1 || throw(ArgumentError("@objective expects exactly one affine expression"))
         terms, constant = lower_affine_expr(only(obj_lines), known_vars, emitter)
         append!(obj_stmts, terms)
         constant == 0.0 || push!(obj_stmts, :(ReactiveModel._add_constant!($emitter, $constant)))
-        setup_obj = _filter_setup_stmts(setup_stmts, Expr(:block, obj_stmts...))
-        push!(emitted_code, :(function ReactiveModel.objective_terms!(::$obj_struct_expr, $emitter, $data_sym, $param_sym)
-            $(setup_obj...)
-            $(obj_stmts...)
-        end))
+        setup_obj = _emit_setup_stmts(_filter_setup_stmts(setup_stmts, Expr(:block, obj_stmts...)))
+        push!(
+            emitted_code,
+            _function_with_lnn(
+                :(ReactiveModel.objective_terms!(::$obj_struct_expr, $emitter, $data_sym, $param_sym)),
+                obj_lnn,
+                Any[setup_obj..., obj_lnn, obj_stmts..., :(return nothing)],
+            ),
+        )
 
         final_obj_when = if obj_when_cond !== nothing
             _normalize_when_cond(obj_when_cond, param_sym, setup_stmts)
         else
             _deps_to_condition(_formula_param_deps(Expr(:block, obj_stmts...), setup_stmts, param_sym))
         end
-        push!(emitted_code, :(ReactiveModel.has_changed(::$obj_struct_expr, o, n) = $final_obj_when))
-
-        obj_expr_val = :(ReactiveModel.Objective($(QuoteNode(obj_sense)), $obj_struct_expr()))
-    end
-
-    # 6. Model constructor function
-    var_symbols = [QuoteNode(v[1]) for v in var_block_fields]
-    var_calls = [v[2] for v in var_block_fields]
-    ctr_symbols = [QuoteNode(c[1]) for c in ctr_block_fields]
-    ctr_calls = [c[2] for c in ctr_block_fields]
-
-    setup_ctor = _filter_setup_stmts(setup_stmts, Expr(:block, var_calls..., ctr_calls...))
-    push!(emitted_code, :(function $model_name($data_sym)
-        $(setup_ctor...)
-        variables_nt = NamedTuple{($(var_symbols...),)}(($(var_calls...),))
-        constraints_nt = NamedTuple{($(ctr_symbols...),)}(($(ctr_calls...),))
-        return ReactiveModel.ProblemDefinition(
-            variables = variables_nt,
-            constraints = constraints_nt,
-            objective = $obj_expr_val
+        push!(
+            emitted_code,
+            _function_with_lnn(
+                :(ReactiveModel.has_changed(::$obj_struct_expr, o, n)),
+                obj_lnn,
+                Any[:(return $final_obj_when)],
+            ),
         )
-    end))
+    else
+        push!(
+            emitted_code,
+            _function_with_lnn(
+                :(ReactiveModel.objective_terms!(::$obj_struct_expr, $emitter, $data_sym, $param_sym)),
+                source,
+                Any[:(return nothing)],
+            ),
+        )
+        push!(
+            emitted_code,
+            _function_with_lnn(
+                :(ReactiveModel.has_changed(::$obj_struct_expr, o, n)),
+                source,
+                Any[:(return false)],
+            ),
+        )
+    end
+    obj_expr_val = :(ReactiveModel.Objective($(QuoteNode(obj_sense)), $obj_struct_expr()))
+
+    # 6. Model constructor functions (separate :dev and :trim_safe instantiators so
+    # Julia never infers the heterogeneous NamedTuple/Tuple branch in :dev mode, and
+    # dead-code-eliminates :dev completely when compiled with execution_mode="trim_safe").
+    var_symbols = [QuoteNode(v[1]) for v in var_block_fields]
+    var_calls = [
+        :(ReactiveModel.VariableBlock($(QuoteNode(v[1])), $(v[2])(), $data_sym; domain=$(v[3])))
+        for v in var_block_fields
+    ]
+    ctr_symbols = [QuoteNode(c[1]) for c in ctr_block_fields]
+    ctr_calls = [
+        :(ReactiveModel.ConstraintBlock($(QuoteNode(c[1])), $(c[2])(), $data_sym))
+        for c in ctr_block_fields
+    ]
+
+    dev_var_calls = [
+        :(ReactiveModel._dev_variable_block_from_space(
+            $(QuoteNode(v[1])), $(v[2])(), $data_sym; domain=$(v[3])
+        ))
+        for v in var_block_fields
+    ]
+    dev_ctr_calls = [
+        :(ReactiveModel._dev_constraint_block_from_space(
+            $(QuoteNode(c[1])), $(c[2])(), $data_sym
+        ))
+        for c in ctr_block_fields
+    ]
+
+    setup_ctor = _emit_setup_stmts(_filter_setup_stmts(setup_stmts, Expr(:block, var_calls..., ctr_calls...)))
+    push!(
+        emitted_code,
+        _function_with_lnn(
+            :(ReactiveModel._instantiate_dsl_model(::Type{$model_identity}, $data_sym, ::Val{:dev})),
+            source,
+            Any[
+                setup_ctor...,
+                :(var_blocks = ReactiveModel._DevVariableBlock[$(dev_var_calls...)]),
+                :(ctr_blocks = ReactiveModel._DevConstraintBlock[$(dev_ctr_calls...)]),
+                :(return ReactiveModel.ProblemDefinition(
+                    ReactiveModel._dev_variable_collection(var_blocks),
+                    ReactiveModel._dev_constraint_collection(ctr_blocks),
+                    $obj_expr_val,
+                )),
+            ],
+        ),
+    )
+    push!(
+        emitted_code,
+        _function_with_lnn(
+            :(ReactiveModel._instantiate_dsl_model(::Type{$model_identity}, $data_sym, ::Val{:trim_safe})),
+            source,
+            Any[
+                setup_ctor...,
+                :(variables_nt = NamedTuple{($(var_symbols...),)}(($(var_calls...),))),
+                :(constraints_nt = NamedTuple{($(ctr_symbols...),)}(($(ctr_calls...),))),
+                :(return ReactiveModel.ProblemDefinition(
+                    ReactiveModel._collection(ReactiveModel.VariableCollection, variables_nt),
+                    ReactiveModel._collection(ReactiveModel.ConstraintCollection, constraints_nt),
+                    $obj_expr_val,
+                )),
+            ],
+        ),
+    )
+    push!(
+        emitted_code,
+        _function_with_lnn(
+            :($model_name($data_sym; mode=ReactiveModel._default_mode_val())),
+            source,
+            Any[
+                :(return ReactiveModel._instantiate_dsl_model(
+                    $model_identity, $data_sym, ReactiveModel._normalize_mode(mode)
+                )),
+            ],
+        ),
+    )
 
     return Expr(:block, emitted_code...)
 end
@@ -632,5 +812,5 @@ macro model(sig, body)
         throw(ArgumentError("Expected `@model ModelName(data, param) begin ... end`, got: $sig"))
     end
 
-    return esc(_build_model_expr(model_name, data_sym, param_sym, body))
+    return esc(_build_model_expr(model_name, data_sym, param_sym, body, __source__))
 end

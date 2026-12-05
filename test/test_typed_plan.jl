@@ -14,8 +14,8 @@ collection_scalars(solution) = solution.variables.label[:first] + solution.varia
 end
 
 @testset "Concrete update plan and result types" begin
-    small = @inferred ReactiveModelTrimWorkload.lp_problem(1)
-    larger = @inferred ReactiveModelTrimWorkload.lp_problem(5)
+    small = @inferred ReactiveModelTrimWorkload.lp_problem(1; mode=Val(:trim_safe))
+    larger = @inferred ReactiveModelTrimWorkload.lp_problem(5; mode=Val(:trim_safe))
     # Runtime dimensions do not create a new compiled model family.
     @test typeof(small) === typeof(larger)
     @test isconcretetype(typeof(small.numerical_updates))
@@ -53,7 +53,9 @@ end
     before = dual(sol, :zero)
     sol.constraints
     @test dual(sol, :zero) == before
-    retained, unrelated=retain_one_result_family(ReactiveModelTrimWorkload.lp_problem(2))
+    retained, unrelated=retain_one_result_family(
+        ReactiveModelTrimWorkload.lp_problem(2; mode=Val(:trim_safe))
+    )
     GC.gc()
     @test retained[1] == 1.0
     @test unrelated.value === nothing
@@ -78,7 +80,7 @@ end
 ReactiveModel.rhs_value(::GroupRow{N}, data, point, key) where {N} =
     data.scale[1] * point.rhs
 
-function grouped_problem(nfamilies=17; scale=1.0)
+function grouped_problem(nfamilies=17; scale=1.0, mode=Val(:trim_safe))
     names = ntuple(i -> Symbol(:x, i), nfamilies)
     rownames = ntuple(i -> Symbol(:floor, i), nfamilies)
     # Empty families straddle group boundaries while family 17 stays nonempty.
@@ -95,7 +97,7 @@ function grouped_problem(nfamilies=17; scale=1.0)
         end
     end)
     data = (names=Symbol[names...], sizes=sizes, scale=[scale])
-    definition = ProblemDefinition(; variables, constraints, objective)
+    definition = ProblemDefinition(; variables, constraints, objective, mode)
     return LinearProblem(ConstData(definition,data), (a=1.0,rhs=1.0);
         backend=HiGHSBackend(output_flag=false)), data
 end

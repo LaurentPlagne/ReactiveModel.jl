@@ -80,10 +80,14 @@ function _execute(handle::_ExecutionHandle, command::UInt8, argument=nothing)
     slot.value = argument
     GC.@preserve handle begin
         try
-            return ccall(
-                handle.function_pointer, Any, (Ptr{Cvoid}, UInt8, Ref{_ExecutionArgument}),
-                handle.object_pointer, command, slot,
-            )
+            if _ALLOW_DEV_RUNTIME && handle.function_pointer == C_NULL
+                return _dev_execute(handle.payload::_DevPayload, command, slot)
+            else
+                return ccall(
+                    handle.function_pointer, Any, (Ptr{Cvoid}, UInt8, Ref{_ExecutionArgument}),
+                    handle.object_pointer, command, slot,
+                )
+            end
         finally
             slot.value = nothing
         end

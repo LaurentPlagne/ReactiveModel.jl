@@ -2,7 +2,7 @@
 
 julia_version = "1.13.2"
 manifest_format = "2.1"
-project_hash = "52cc144e1727a62910fa534c5a18b30c5d74216f"
+project_hash = "3981184e5aa413f78f9552a037635e707c4e66c7"
 
 [[deps.Artifacts]]
 uuid = "56f22d72-fd6d-98f1-02f0-08ddc0907c33"
@@ -106,7 +106,7 @@ uuid = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 version = "1.11.0"
 
 [[deps.ReactiveModel]]
-deps = ["Clp_jll", "HiGHS_jll", "LinearAlgebra", "OpenBLAS32_jll", "SparseArrays"]
+deps = ["Clp_jll", "HiGHS_jll", "LinearAlgebra", "OpenBLAS32_jll", "Preferences", "SparseArrays"]
 path = "."
 uuid = "b7b90d55-2cc5-4ce4-bf63-0f451c8b03b6"
 version = "0.1.0"

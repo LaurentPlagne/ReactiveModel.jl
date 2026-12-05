@@ -320,7 +320,7 @@ end
     @test primal(solution, :x)==3.0
 end
 
-function many_families(n)
+function many_families(n; mode=Val(:trim_safe))
     names=ntuple(i->Symbol(:x, i), n)
     rownames=ntuple(i->Symbol(:floor, i), n)
     variables=NamedTuple{names}(
@@ -337,7 +337,7 @@ function many_families(n)
     )
     objective=Objective(:min, (emit, d, p)->foreach(name->set_coeff!(emit, name, 1.0), d.names))
     data=(names=collect(names),)
-    return ConstData(ProblemDefinition(; variables, constraints, objective), data)
+    return ConstData(ProblemDefinition(; variables, constraints, objective, mode), data)
 end
 function sweep!(lp)
     for rhs in (1.0, 2.0, 3.0)

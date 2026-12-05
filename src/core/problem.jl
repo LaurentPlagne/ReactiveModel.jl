@@ -17,7 +17,6 @@ mutable struct Workspace{P,B,V,C,I}
     variable_indices::_VariableIndices{I}
     lower_values::Vector{Float64}
     upper_values::Vector{Float64}
-    row_blocks::Vector{Tuple{Symbol,Any}}
     row_coefficients::Vector{Dict{Int,Float64}}
     row_rhs::Vector{Float64}
     objective_coefficients::Dict{Int,Float64}
@@ -49,7 +48,6 @@ function Workspace{P}(backend::B, definition::ProblemDefinition; safe_mode::Bool
         variable_indices,
         Float64[],
         Float64[],
-        Tuple{Symbol,Any}[],
         Dict{Int,Float64}[],
         Float64[],
         Dict{Int,Float64}(),
@@ -141,11 +139,11 @@ function Base.setproperty!(lp::LinearProblem, name::Symbol, value)
     end
 end
 
-function LinearProblem(
+function _build_static_linear_problem(
     const_data::ConstData{D},
-    parameters::Parameters{P};
-    backend::B=HiGHSBackend(),
-    safe_mode::Bool=false,
+    parameters::Parameters{P},
+    backend::B,
+    safe_mode::Bool,
 ) where {D,P,B}
     workspace = Workspace{P}(backend, const_data.definition; safe_mode)
     updates = _direct_numerical_updates(const_data, workspace, parameters)
@@ -155,10 +153,109 @@ function LinearProblem(
     )
 end
 
+function _build_dev_linear_problem(
+    @nospecialize(const_data::ConstData{D}),
+    parameters::Parameters{P},
+    backend::B,
+    safe_mode::Bool,
+) where {D,P,B}
+    var_blocks, ctr_blocks = _extract_dev_blocks(const_data.definition)
+    workspace = _dev_workspace(backend, P, var_blocks; safe_mode)
+    execution = _dev_execution_handle(const_data, workspace, parameters, var_blocks, ctr_blocks)
+    return LinearProblem{ConstData{D},P,B,typeof(workspace)}(
+        const_data, workspace, execution
+    )
+end
+
+function _linear_problem_by_mode(
+    const_data::ConstData{D,<:ProblemDefinition{<:_DevVariableCollection}},
+    parameters::Parameters{P},
+    backend::B,
+    safe_mode::Bool,
+    ::Nothing,
+) where {D,P,B}
+    return _build_dev_linear_problem(const_data, parameters, backend, safe_mode)
+end
+
+function _linear_problem_by_mode(
+    const_data::ConstData{D,<:ProblemDefinition{<:_DevVariableCollection}},
+    parameters::Parameters{P},
+    backend::B,
+    safe_mode::Bool,
+    ::Val{:dev},
+) where {D,P,B}
+    return _build_dev_linear_problem(const_data, parameters, backend, safe_mode)
+end
+
+function _linear_problem_by_mode(
+    ::ConstData{D,<:ProblemDefinition{<:_DevVariableCollection}},
+    ::Parameters{P},
+    ::B,
+    ::Bool,
+    ::Val{:trim_safe},
+) where {D,P,B}
+    throw(
+        ArgumentError(
+            "cannot build a :trim_safe LinearProblem from a :dev ProblemDefinition; " *
+            "pass mode=:trim_safe when constructing the model or ProblemDefinition"
+        ),
+    )
+end
+
+function _linear_problem_by_mode(
+    const_data::ConstData{D},
+    parameters::Parameters{P},
+    backend::B,
+    safe_mode::Bool,
+    ::Nothing,
+) where {D,P,B}
+    return _build_static_linear_problem(const_data, parameters, backend, safe_mode)
+end
+
+function _linear_problem_by_mode(
+    const_data::ConstData{D},
+    parameters::Parameters{P},
+    backend::B,
+    safe_mode::Bool,
+    ::Val{:trim_safe},
+) where {D,P,B}
+    return _build_static_linear_problem(const_data, parameters, backend, safe_mode)
+end
+
+function _linear_problem_by_mode(
+    const_data::ConstData{D},
+    parameters::Parameters{P},
+    backend::B,
+    safe_mode::Bool,
+    ::Val{:dev},
+) where {D,P,B}
+    _ALLOW_DEV_RUNTIME || throw(
+        ArgumentError(
+            "cannot use :dev execution mode when ReactiveModel is compiled with execution_mode=\"trim_safe\""
+        ),
+    )
+    return _build_dev_linear_problem(const_data, parameters, backend, safe_mode)
+end
+
 function LinearProblem(
-    const_data::ConstData, parameters; backend::B=HiGHSBackend(), safe_mode::Bool=false
+    const_data::ConstData{D},
+    parameters::Parameters{P};
+    backend::B=HiGHSBackend(),
+    safe_mode::Bool=false,
+    mode=nothing,
+) where {D,P,B}
+    resolved_mode = mode === nothing ? nothing : _normalize_mode(mode)
+    return _linear_problem_by_mode(const_data, parameters, backend, safe_mode, resolved_mode)
+end
+
+function LinearProblem(
+    const_data::ConstData,
+    parameters;
+    backend::B=HiGHSBackend(),
+    safe_mode::Bool=false,
+    mode=nothing,
 ) where {B}
-    return LinearProblem(const_data, _parameters(parameters); backend, safe_mode)
+    return LinearProblem(const_data, _parameters(parameters); backend, safe_mode, mode)
 end
 
 function LinearProblem(definition::ProblemDefinition, parameters; kwargs...)
@@ -252,15 +349,20 @@ function Base.similar(
     safe_mode::Bool=lp.update_safety.enabled,
     data=lp.const_data.data,
 ) where {C,P,B}
-    p = initial_parameters === nothing ? nothing : _checked_parameters(lp, initial_parameters)
+    p = _checked_parameters(lp, initial_parameters)
     data = _checked_clone_data(lp.const_data, data)
     if typeof(backend) === B
         return _execute(lp.numerical_updates, _EXEC_CLONE, (backend, p, safe_mode, data))::typeof(lp)
     end
     const_data = data === lp.const_data.data ? lp.const_data :
         _execute(lp.numerical_updates, _EXEC_DATA, data)::C
-    new_lp = LinearProblem(const_data, p; backend, safe_mode)
-    if p !== nothing && lp.built
+    clone_mode = if _ALLOW_DEV_RUNTIME
+        lp.numerical_updates.function_pointer == C_NULL ? Val(:dev) : Val(:trim_safe)
+    else
+        Val(:trim_safe)
+    end
+    new_lp = LinearProblem(const_data, p; backend, safe_mode, mode=clone_mode)
+    if lp.built
         _build!(new_lp, p)
     end
     return new_lp

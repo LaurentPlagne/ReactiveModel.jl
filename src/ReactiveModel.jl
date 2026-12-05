@@ -19,6 +19,7 @@ interface. Pure-Julia solver integrations are optional extensions.
 
 using Clp_jll: Clp_jll
 using HiGHS_jll: HiGHS_jll
+using Preferences: Preferences
 using SparseArrays: SparseArrays
 
 public backend_status, backend_objective_value, backend_primal_value, backend_dual_value
@@ -95,10 +96,13 @@ export AbstractBackend,
     variable_block_offset,
     constraint_block_offset,
     variable_block_keys,
-    constraint_block_keys
+    constraint_block_keys,
+    execution_mode,
+    set_execution_mode!
 
 # Includes follow type dependencies; backend implementations remain optional
 # where their external solver packages are optional. See the design manual.
+include("core/mode.jl")
 include("Backends/types.jl")
 include("Backends/results.jl")
 include("core/definitions.jl")
@@ -116,6 +120,7 @@ include("Backends/XpressBackend.jl")
 include("Backends/CPLEXBackend.jl")
 include("core/assembly.jl")
 include("core/updates.jl")
+include("core/dev_mode.jl")
 include("core/execution.jl")
 include("core/solve.jl")
 include("DSL/ast_utils.jl")

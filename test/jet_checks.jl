@@ -1,6 +1,14 @@
-# Optional developer check. Requires JET in the active diagnostic environment.
+# Optional developer check for `:trim_safe` optimization readiness.
+# Requires JET in the active diagnostic environment and `execution_mode = "trim_safe"`
+# in `LocalPreferences.toml` (for example via `set_execution_mode!(:trim_safe)`
+# followed by a Julia restart).
 using JET
 using ReactiveModel
+execution_mode() === :trim_safe || error(
+    "JET optimization checks target `:trim_safe` mode, but ReactiveModel is loaded with " *
+    "execution_mode=$(repr(execution_mode())). Set `[ReactiveModel] execution_mode = \"trim_safe\"` " *
+    "in LocalPreferences.toml (or call `set_execution_mode!(:trim_safe)` and restart Julia) before running test/jet_checks.jl."
+)
 include("trim/workload.jl")
 
 println("Julia ", VERSION, "; JET ", pkgversion(JET))

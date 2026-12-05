@@ -5,8 +5,19 @@ entry point. The workflow here validates a supplied numerical application;
 it is separate from installing or using the package in a Julia session.
 Complete [installation](../installation.md) first.
 
-ReactiveModel retains concrete model families, callbacks and update plans inside
-a fixed execution boundary. Their types no longer propagate into `LinearProblem`
+ReactiveModel provides two execution modes controlled at compile time via
+`Preferences.jl` ([`execution_mode`](@ref), [`set_execution_mode!`](@ref)):
+
+- **`"dev"` (default)**: uses homogeneous family vectors and direct Julia
+  dispatch so interactive sessions, `Revise`, stacktraces and debuggers stay
+  fast and lightweight while validating the exact same mathematical, key-type
+  and `isbits` contracts.
+- **`"trim_safe"`**: retains concrete model families, callbacks and bounded
+  update plans inside a static `@cfunction` execution boundary so every callback
+  method remains statically reachable for `juliac --trim=safe` and warm loops
+  run with zero Julia allocations.
+
+In `"trim_safe"` mode, family types do not propagate into `LinearProblem`
 through its study definition or updater parameters. The generated adapter keeps
 their methods reachable for the supplied application. Study arrays can still have
 sizes determined at runtime: their lengths and
@@ -58,10 +69,18 @@ Read [design and compilation](design.md) and the
 ## Reproduce the compilation
 
 From the repository root, use Julia 1.13.2 and JuliaC 0.3.9 for the recorded
-configuration. Follow [JuliaC installation](https://github.com/JuliaLang/JuliaC.jl)
-to make its `juliac` command available, then run:
+configuration. Enable `execution_mode = "trim_safe"` in the build project's
+`LocalPreferences.toml` (for example with `set_execution_mode!(:trim_safe)` in a
+dedicated AOT build project so daily development keeps `"dev"` by default), follow
+[JuliaC installation](https://github.com/JuliaLang/JuliaC.jl) to make its
+`juliac` command available, then run:
 
 ```sh
+cat > LocalPreferences.toml <<'EOF'
+[ReactiveModel]
+execution_mode = "trim_safe"
+EOF
+
 rm_bundle=$(mktemp -d)
 juliac --project . --output-exe rm-typed-checks \
   --bundle "$rm_bundle" --trim=safe --experimental \
