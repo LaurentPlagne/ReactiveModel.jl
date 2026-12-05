@@ -29,9 +29,11 @@ together in one definition.
 - **Reusable numerical workspaces.** Persistent model and scratch storage serve
   successive solves. Measure callbacks, result handling and solver state reuse
   on the execution path your application needs.
-- **Applications compiled with trimming.** A supplied workload, including safe
-  updates, is compiled and executed at runtime-selected sizes with JuliaC and
-  HiGHS in the documented configuration.
+- **Two execution modes via `Preferences.jl`.** Daily development defaults to
+  `"dev"` mode for fast interactive compilation, `Revise` responsiveness and
+  clean debugging. Switching to `"trim_safe"` enables zero-allocation warm
+  solves and static `juliac --trim=safe` compilation (validated with HiGHS at
+  runtime-selected sizes).
 
 ## Try it from a checkout
 
@@ -89,6 +91,31 @@ dependency can be removed. The constructor default is `safe_mode=false`.
 - A `Solution` is a reusable live view: a later solve updates it. Copy values
   you need to retain. A failed solve or rebuild invalidates earlier results.
 - Use an independent `LinearProblem` for each concurrent task.
+
+## Execution modes
+
+ReactiveModel supports two compile-time execution modes configured through
+`Preferences.jl` while enforcing the exact same mathematical, `isbits` parameter
+and concrete-key contracts:
+
+- **`"dev"` (default):** uses homogeneous block storage and direct Julia dispatch
+  so model edits, `Revise`, stacktraces and debuggers stay fast and readable.
+- **`"trim_safe"`:** retains concrete family specialization, bounded tuple plans
+  and a static `@cfunction` boundary for zero-allocation warm loops and
+  `juliac --trim=safe` AOT binaries.
+
+To switch a project (or dedicated AOT build directory) to `"trim_safe"`, call
+`set_execution_mode!(:trim_safe)` and restart Julia, or add a
+`LocalPreferences.toml` file:
+
+```toml
+[ReactiveModel]
+execution_mode = "trim_safe"
+```
+
+Individual `@model` constructors, `ProblemDefinition` and `LinearProblem` also
+accept `mode=:dev` or `mode=:trim_safe` inside a `"dev"` session. See
+[compilation and trimming](docs/src/guide/trimming.md) for details.
 
 ## Scope and related tools
 
