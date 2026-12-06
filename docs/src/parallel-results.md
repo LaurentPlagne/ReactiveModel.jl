@@ -1,5 +1,8 @@
 # Serial and parallel benchmark protocol
 
+!!! tip "Looking for measured numbers?"
+    See [Benchmarks & comparison](benchmarks.md) for the summary tables on Small, Medium, and Large synthetic cascade LPs (`1` and `8` threads, `HiGHS` and `Clp`) as well as `"dev"` vs `"trim_safe"` compilation timings.
+
 The supplied benchmark compares repeated solves on deterministic synthetic
 cascade LPs. The [input specification](benchmark-inputs.md) describes the graphs,
 seeds and coefficient formulas. Use this protocol to collect results for your

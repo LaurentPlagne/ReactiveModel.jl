@@ -1,18 +1,81 @@
 # ReactiveModel.jl
 
-ReactiveModel solves a family of linear or mixed-integer linear programs at
-successive parameter points. You write the mathematical relations and their
-dependence on study data and parameters once; the library retains a persistent
-solver model and sends only actual numerical changes between solves.
+`ReactiveModel.jl` solves a **fixed-structure linear or mixed-integer program
+(LP/MILP) repeatedly** across changing parameter points (time steps, scenarios,
+initial states). You write the equations and their `(data, point)` dependencies
+**once**; the library keeps a persistent HiGHS or Clp model in memory and pushes
+only actual numerical changes between solves.
 
-For example, a dispatch model can keep the same generators and balance equation
-at every time step while demand or capacities vary. The
-[first tutorial](tutorials/first-model.md) builds and checks that example end to
-end.
+## Side-by-side: imperative updates vs `@model`
 
-The definition fixes the variable and constraint families and their keys. Study
-data stays read-only between rebuilds; an `isbits` parameter point selects the
-current numerical state. Each problem owns its workspace and solver model:
+```@raw html
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem;align-items:start;">
+<div>
+<p><strong>Persistent JuMP (build + manual setter routine)</strong></p>
+```
+
+```julia
+function build_dispatch(data)
+    m = Model(HiGHS.Optimizer)
+    set_silent(m)
+    G = 1:length(data.cap)
+    @variable(m, 0.0 <= p[g in G] <= data.cap[g])
+    @constraint(m, bal, sum(p[g] for g in G) == data.demand[1])
+    @objective(m, Min, sum(data.cost[g] * p[g] for g in G))
+    return (; m, p, bal)
+end
+
+function solve_step!(s, data, point)
+    for g in eachindex(data.cap)
+        set_upper_bound(s.p[g], data.cap[g] * point.avail)
+        set_objective_coefficient(
+            s.m, s.p[g], data.cost[g] * point.fuel
+        )
+    end
+    set_normalized_rhs(s.bal, data.demand[point.t])
+    optimize!(s.m)
+    return objective_value(s.m)
+end
+```
+
+```@raw html
+</div>
+<div>
+<p><strong>ReactiveModel (single declarative definition)</strong></p>
+```
+
+```julia
+@model Dispatch(data, point) begin
+    G = 1:length(data.cap)
+    @variable p[g in G] in [0.0, data.cap[g] * point.avail]
+    @constraint bal sum(p[g] for g in G) == data.demand[point.t]
+    @objective Min sum(
+        data.cost[g] * point.fuel * p[g] for g in G
+    )
+end
+
+# Build once, then pass new parameter points:
+prob = LinearProblem(
+    ConstData(Dispatch(data), data), init_point
+)
+cost = objective_value(prob, point)
+```
+
+```@raw html
+</div>
+</div>
+```
+
+[JuMP](https://jump.dev/JuMP.jl/stable/),
+[MathOptInterface](https://jump.dev/MathOptInterface.jl/stable/) and
+[ParametricOptInterface](https://jump.dev/ParametricOptInterface.jl/stable/) are
+Julia's general-purpose optimization stack—use them whenever you need nonlinear
+or conic models, solver callbacks, or dynamic column/row generation.
+ReactiveModel focuses on fixed-topology LP/MILP families solved repeatedly across
+`isbits` parameter points; see [modeling approaches](why/ergonomics.md) and
+[from JuMP to ReactiveModel](guide/from-jump.md).
+
+## How state is organized
 
 ```@raw html
 <div class="rm-diagram" tabindex="0" role="group" aria-label="Definition, inputs and owned numerical state">
@@ -24,49 +87,33 @@ current numerical state. Each problem owns its workspace and solver model:
 </div>
 ```
 
-By default, ReactiveModel runs in `"dev"` execution mode for fast interactive
-compilation, `Revise` responsiveness and readable stacktraces, while `"trim_safe"`
-mode (`set_execution_mode!(:trim_safe)`) enables concrete specialization for
-zero-allocation warm loops and `juliac --trim=safe` AOT binaries. Start model
-development with `safe_mode=true` so every `update_when` condition is checked
-against full formula evaluation.
+## Benchmarks at a glance
 
-## Start here
+Measured on **288 synthetic cascade LPs** per sweep (Apple M1 Max, Julia 1.13.2;
+`Small` = 50 vars / 44 rows, `Large` = 390 vars / 236 rows):
 
-1. [Install the package](installation.md) and run the getting-started script.
-2. [Build your first model](tutorials/first-model.md) and inspect primal and dual results.
-3. Use [business functions and safe updates](tutorials/business-functions.md) in a control loop.
-4. Explore [indexed families](tutorials/indexed-families.md),
-   [a reservoir stage problem](tutorials/bellman-recursion.md), and
-   [a small SDDP training loop](tutorials/sddp.md) (or
-   [function-based construction](tutorials/first-model-functional.md) for programmatic schemas).
-5. Read [data and dependencies](guide/concepts.md) and
-   [results and the solve cycle](guide/solve-cycle.md) for ownership, `rebuild!`,
-   result retention and concurrent solves.
+| Configuration | `Small` (1T / 8T) | `Large` (1T / 8T) | Julia heap allocs (288 LPs) |
+| :--- | ---: | ---: | ---: |
+| **RM (`HiGHSBackend`, `trim_safe`)** | **327 / 49 µs** | **528 / 79 µs** | **0 KB** |
+| JuMP / HiGHS (named, block-guarded) | 343 / 50 µs | 639 / 95 µs | 656 – 3,968 KB |
+| **RM (`ClpBackend`, `trim_safe`)** | **36 / 17 µs** | **241 / 39 µs** | **0 KB** |
+| JuMP / Clp.jl (named, block-guarded) | 378 / 315 µs | 1,658 / 416 µs | 14.9 – 67.5 MB |
 
-If you are adapting an existing JuMP codebase, see
-[translating a JuMP model to ReactiveModel](guide/from-jump.md).
+And for interactive comfort vs AOT deployment (`Preferences.jl` `execution_mode`,
+25-family `@model`):
+- **`"dev"` (default)**: **2.0 s** cold build+solve, **~0.05 s** `Revise` edit of
+  one constraint, **25 B** payload type.
+- **`"trim_safe"`**: **0 B** warm Julia allocations and full
+  `juliac --trim=safe` native binary support.
 
-## Scope and ecosystem
+See [benchmarks & comparison](benchmarks.md) for full tables and reproduction scripts.
 
-The main target is continuous linear programming with fixed variable and
-constraint families; `HiGHSBackend` also supports `:integer` and `:binary`
-domains. See the [DSL grammar](guide/dsl.md) and [backend guide](backends.md).
+## Where to go next
 
-[JuMP](https://jump.dev/JuMP.jl/stable/),
-[MathOptInterface](https://jump.dev/MathOptInterface.jl/stable/) and
-[ParametricOptInterface](https://jump.dev/ParametricOptInterface.jl/stable/)
-provide Julia's general-purpose mathematical optimization stack across linear,
-mixed-integer, conic and nonlinear problems, including dynamic structural
-modifications and solver callbacks. The [modeling approaches](why/ergonomics.md)
-page compares their contracts respectfully to help choose the right tool for an
-application.
-
-## Reference and reproduction
-
-- [API reference](api.md): constructors, macros, callbacks, result queries and execution modes.
-- [Compilation and trimming](guide/trimming.md) & [design guide](guide/design.md):
-  `"dev"` vs `"trim_safe"` modes, `juliac --trim=safe` workflow and internal architecture.
-- [Benchmark method](benchmarks.md), [serial/parallel protocol](parallel-results.md),
-  [JuMP comparison code](benchmarks-jump.md) and [compilation protocol](compilation-results.md):
-  reproducible protocols on synthetic cascade LPs.
+1. **[Install](installation.md)** and run **[your first model](tutorials/first-model.md)**.
+2. Validate business helpers with `safe_mode=true` in **[business functions](tutorials/business-functions.md)**.
+3. Port an existing loop with **[from JuMP to ReactiveModel](guide/from-jump.md)**
+   (or build models programmatically with the **[callback API](tutorials/first-model-functional.md)**).
+4. Explore **[network flow](tutorials/indexed-families.md)**,
+   **[reservoir stage & parallelism](tutorials/bellman-recursion.md)** and
+   **[a small SDDP loop](tutorials/sddp.md)**.

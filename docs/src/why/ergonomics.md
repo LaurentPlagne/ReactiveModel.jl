@@ -41,14 +41,15 @@ and supported problem classes.
 | **Direct MOI / C API** | Explicit low-level control over indices, memory layout and solver-specific attributes | Manage column/row indices and modification calls directly |
 | **ReactiveModel** | Single formula definition for both assembly and diffing on fixed-topology LP/MILP families; `"dev"` and `"trim_safe"` (`juliac`) modes | Write bounds, equations and costs as functions of `(data, point)`; pass the next `point` to `solve(problem, point)` |
 
-### Illustrative side-by-side comparison
+### Side-by-side comparison
 
-When maintaining a persistent JuMP LP with imperative setters, initial
-construction and per-point updates are typically written as two coordinated
-functions—giving complete imperative freedom over what changes at each step:
+```@raw html
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem;align-items:start;">
+<div>
+<p><strong>Persistent JuMP (build + explicit setter routine)</strong></p>
+```
 
 ```julia
-# Persistent JuMP pattern: explicit build + explicit setter routine
 function build_dispatch(data)
     model = Model(HiGHS.Optimizer)
     @variable(model, 0.0 <= prod[g in 1:data.G] <= data.cap[g])
@@ -66,16 +67,26 @@ function update_dispatch!(m, data, t, availability)
 end
 ```
 
-When the problem is a fixed-family LP/MILP, ReactiveModel expresses both initial
-assembly and subsequent updates in one declaration:
+```@raw html
+</div>
+<div>
+<p><strong>ReactiveModel (one formula for assembly & diffing)</strong></p>
+```
 
 ```julia
-# ReactiveModel pattern: one formula serves initial assembly and incremental diffing
 @model Dispatch(data, point) begin
     @variable prod[g in 1:data.G] in [0.0, data.cap[g] * point.availability]
     @constraint bal sum(prod[g] for g in 1:data.G) == data.demand[point.t]
     @objective Min sum(data.cost[g] * prod[g] for g in 1:data.G)
 end
+
+prob = LinearProblem(ConstData(Dispatch(data), data), init_point)
+sol  = solve(prob, point)
+```
+
+```@raw html
+</div>
+</div>
 ```
 
 Conversely, if your workflow requires nonlinear constraints, conic sets, lazy

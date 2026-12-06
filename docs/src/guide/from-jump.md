@@ -80,15 +80,19 @@ structures, arrays and loop variables. Partition those inputs into two roles:
    have different concrete types (`Float64` vs `Int`). Construct points with
    consistent types (e.g. `Float64(limit)` or a dedicated `struct`).
 
-## 4. Before-and-after example
+## 4. Side-by-side before-and-after example
 
-Consider a two-generator dispatch problem with a reserve margin where generator
-availability, demand and fuel price multiplier vary across operating points.
+Consider a two-generator dispatch problem with load-shedding slack where
+generator availability, demand and fuel price multiplier vary across operating
+points:
 
-### Typical persistent JuMP pattern (build once + imperative `update!`)
+```@raw html
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem;align-items:start;">
+<div>
+<p><strong>Persistent JuMP (build + manual <code>solve_jump_point!</code>)</strong></p>
+```
 
 ```julia
-# Illustrative JuMP formulation (not executed in the ReactiveModel manual build)
 using JuMP, HiGHS
 
 function build_jump_dispatch(data)
@@ -97,35 +101,64 @@ function build_jump_dispatch(data)
     G = 1:length(data.capacity)
     @variable(model, 0.0 <= prod[g in G] <= data.capacity[g])
     @variable(model, 0.0 <= shed <= data.max_shed)
-    @constraint(model, balance, sum(prod[g] for g in G) + shed == data.demand[1])
-    @objective(model, Min, sum(data.cost[g] * prod[g] for g in G) + data.penalty * shed)
+    @constraint(model, balance,
+        sum(prod[g] for g in G) + shed == data.demand[1])
+    @objective(model, Min,
+        sum(data.cost[g] * prod[g] for g in G) +
+        data.penalty * shed)
     return (; model, prod, shed, balance)
 end
 
 function solve_jump_point!(state, data, point)
     for g in eachindex(data.capacity)
-        set_upper_bound(state.prod[g], data.capacity[g] * point.availability)
-        set_objective_coefficient(state.model, state.prod[g], data.cost[g] * point.fuel_index)
+        set_upper_bound(state.prod[g],
+            data.capacity[g] * point.availability)
+        set_objective_coefficient(state.model, state.prod[g],
+            data.cost[g] * point.fuel_index)
     end
     set_normalized_rhs(state.balance, data.demand[point.t])
     optimize!(state.model)
-    termination_status(state.model) == MOI.OPTIMAL || error("non-optimal solve")
-    return (
-        cost = objective_value(state.model),
-        prod = [value(state.prod[g]) for g in eachindex(data.capacity)],
-        shed = value(state.shed),
-        price = dual(state.balance),
-    )
+    return objective_value(state.model)
 end
 ```
 
-Notice that capacity bounds, objective costs and the balance RHS appear twice:
-once in `build_jump_dispatch` and again as imperative setters in
-`solve_jump_point!`.
+```@raw html
+</div>
+<div>
+<p><strong>ReactiveModel (single <code>@model</code> definition)</strong></p>
+```
 
-### Translated ReactiveModel formulation
+```julia
+using ReactiveModel
 
-In ReactiveModel, both functions collapse into one `@model` definition:
+@model DispatchWithReserve(data, point) begin
+    G = 1:length(data.capacity)
+    @variable prod[g in G] in [
+        0.0, data.capacity[g] * point.availability
+    ]
+    @variable shed in [0.0, data.max_shed]
+    @constraint balance (
+        sum(prod[g] for g in G) + shed == data.demand[point.t]
+    )
+    @objective Min (
+        sum(data.cost[g] * point.fuel_index * prod[g] for g in G) +
+        data.penalty * shed
+    )
+end
+
+problem = LinearProblem(
+    ConstData(DispatchWithReserve(data), data),
+    initial_point; backend=HiGHSBackend(), safe_mode=true
+)
+cost = objective_value(problem, point)
+```
+
+```@raw html
+</div>
+</div>
+```
+
+### Executed verification of the translated model
 
 ```@example from_jump
 using ReactiveModel

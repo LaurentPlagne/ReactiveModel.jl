@@ -3,57 +3,88 @@
 [![CI](https://github.com/LaurentPlagne/ReactiveModel.jl/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/LaurentPlagne/ReactiveModel.jl/actions/workflows/ci.yml)
 [![Documentation](https://img.shields.io/badge/docs-manual-blue.svg)](https://laurentplagne.github.io/ReactiveModel.jl/)
 
-**[Read the documentation](https://laurentplagne.github.io/ReactiveModel.jl/)** ·
-[Getting started](https://laurentplagne.github.io/ReactiveModel.jl/tutorials/first-model/) ·
+**[Documentation](https://laurentplagne.github.io/ReactiveModel.jl/)** ·
+[First model](https://laurentplagne.github.io/ReactiveModel.jl/tutorials/first-model/) ·
+[From JuMP to ReactiveModel](https://laurentplagne.github.io/ReactiveModel.jl/guide/from-jump/) ·
 [API reference](https://laurentplagne.github.io/ReactiveModel.jl/api/)
 
-ReactiveModel is an experimental Julia library for repeatedly solving a family
-of linear programs. You describe how bounds, matrix coefficients, right-hand
-sides and objective coefficients depend on study data and a parameter point.
-ReactiveModel keeps a solver model and updates its numerical values between
-solves.
+`ReactiveModel.jl` is a lightweight Julia package for solving a **fixed-structure linear or mixed-integer program (LP/MILP) thousands of times** as parameters change (time steps, scenarios, initial states in simulation or SDDP/Bellman loops).
 
-The intended use is a sequence of related problems with the same variable and
-constraint families, for example in simulation, rolling-horizon optimization
-or dynamic programming. The formulation and its parameter dependencies stay
-together in one definition.
+Instead of writing a `build_model` function **and** a separate imperative `update_model!` function full of `set_normalized_rhs` / `set_upper_bound` calls, you write the equations **once** as functions of `(data, point)`. ReactiveModel tracks what depends on `point`, diffs the numbers, and pushes only actual changes to a persistent HiGHS or Clp solver.
 
-## Why ReactiveModel?
+---
 
-- **One definition to maintain.** Bounds, equations and their parameter-dependent
-  formulas serve both construction and subsequent updates, including business
-  functions of `(study_data, study_parameters)`.
-- **Checked updates.** Start with `safe_mode=true`: every numerical formula is
-  reevaluated and actual changes are applied even if a condition misses them.
-  The report identifies missed changes and reevaluations without numerical change.
-- **Reusable numerical workspaces.** Persistent model and scratch storage serve
-  successive solves. Measure callbacks, result handling and solver state reuse
-  on the execution path your application needs.
-- **Two execution modes via `Preferences.jl`.** Daily development defaults to
-  `"dev"` mode for fast interactive compilation, `Revise` responsiveness and
-  clean debugging. Switching to `"trim_safe"` enables zero-allocation warm
-  solves and static `juliac --trim=safe` compilation (validated with HiGHS at
-  runtime-selected sizes).
+## Side-by-side: imperative updates vs `@model`
 
-## Install and try it
+<table>
+<tr>
+<th>Persistent JuMP (build + manual setter routine)</th>
+<th>ReactiveModel (single declarative definition)</th>
+</tr>
+<tr>
+<td>
 
-Julia 1.12 or later is required. Install directly from GitHub into a Julia
-project:
+```julia
+function build_dispatch(data)
+    m = Model(HiGHS.Optimizer)
+    set_silent(m)
+    G = 1:length(data.cap)
+    @variable(m, 0.0 <= p[g in G] <= data.cap[g])
+    @constraint(m, bal, sum(p[g] for g in G) == data.demand[1])
+    @objective(m, Min, sum(data.cost[g] * p[g] for g in G))
+    return (; m, p, bal)
+end
+
+function solve_step!(s, data, point)
+    for g in eachindex(data.cap)
+        set_upper_bound(s.p[g], data.cap[g] * point.avail)
+        set_objective_coefficient(
+            s.m, s.p[g], data.cost[g] * point.fuel
+        )
+    end
+    set_normalized_rhs(s.bal, data.demand[point.t])
+    optimize!(s.m)
+    return objective_value(s.m)
+end
+```
+
+</td>
+<td>
+
+```julia
+@model Dispatch(data, point) begin
+    G = 1:length(data.cap)
+    @variable p[g in G] in [0.0, data.cap[g] * point.avail]
+    @constraint bal sum(p[g] for g in G) == data.demand[point.t]
+    @objective Min sum(
+        data.cost[g] * point.fuel * p[g] for g in G
+    )
+end
+
+# Build once, then pass new parameter points:
+prob = LinearProblem(
+    ConstData(Dispatch(data), data), init_point
+)
+cost = objective_value(prob, point)
+```
+
+</td>
+</tr>
+</table>
+
+> **When to use JuMP / MOI / POI vs ReactiveModel:**
+> [JuMP](https://jump.dev/JuMP.jl/stable/), [MOI](https://jump.dev/MathOptInterface.jl/stable/) and [ParametricOptInterface](https://jump.dev/ParametricOptInterface.jl/stable/) are Julia's general-purpose optimization stack—choose them whenever you need nonlinear/conic constraints, solver callbacks, dynamic column/row generation, or broad solver coverage. ReactiveModel focuses specifically on fixed-topology LP/MILP families solved repeatedly across `isbits` parameter points (including AOT binaries via `juliac --trim=safe`).
+
+---
+
+## Quick start
 
 ```julia
 using Pkg
 Pkg.add(url="https://github.com/LaurentPlagne/ReactiveModel.jl")
 ```
 
-Or run the getting-started script directly from a repository checkout:
-
-```sh
-julia --startup-file=no --project=. -e 'using Pkg; Pkg.instantiate()'
-julia --startup-file=no --project=. examples/getting_started.jl
-```
-
-HiGHS and Clp are installed automatically via binary JLL packages; no external
-solver checkout is needed.
+HiGHS and Clp come prepackaged via binary JLL artifacts—nothing else to install:
 
 ```julia
 using ReactiveModel
@@ -68,126 +99,62 @@ data = (capacity=[80.0, 60.0], cost=[40.0, 70.0], demand=[100.0, 110.0])
 problem = LinearProblem(ConstData(Dispatch(data), data), (t=1,);
                         backend=HiGHSBackend(), safe_mode=true)
 
-first_cost = objective_value(problem, (t=1,))
-solution = solve(problem, (t=2,))
-second_cost = objective_value(solution)
-production = [primal(solution, :production, g) for g in 1:2]
-
-@assert isapprox(first_cost, 4600.0)
-@assert isapprox(second_cost, 5300.0)
-@assert production ≈ [80.0, 30.0]
-(first_cost, second_cost, production)
+first_cost = objective_value(problem, (t=1,))   # 4600.0
+solution   = solve(problem, (t=2,))             # updates RHS 100 -> 110, reuses basis
+second_cost = objective_value(solution)         # 5300.0
+prod_t2     = [primal(solution, :production, g) for g in 1:2] # [80.0, 30.0]
 ```
 
-For realistic functions and a branching control loop, see
-[business functions and safe updates](docs/src/tutorials/business-functions.md),
-or run `examples/business_functions.jl`. `update_report(problem)` exposes the
-checks; observed unchanged values are optimization leads, not proof that a
-dependency can be removed. The constructor default is `safe_mode=false`.
+---
 
-## Usage contract
+## Benchmarks at a glance
 
-- Study data can contain arrays, dictionaries and mutable objects. Keep their
-  contents constant between rebuilds. After mutation, call `rebuild!` on every
-  problem sharing the data before solving again.
-- Parameter points must be `isbits` values of the same concrete type for one
-  problem, such as `(t=1,)`. Dependency inference follows their use in the DSL;
-  helper functions must depend on explicit inputs.
-- Changing family keys or dimensions requires a new definition and problem.
-- A `Solution` is a reusable live view: a later solve updates it. Copy values
-  you need to retain. A failed solve or rebuild invalidates earlier results.
-- Use an independent `LinearProblem` for each concurrent task.
+### 1. Repeated solves (288 synthetic cascade LPs per sweep, Apple M1 Max, Julia 1.13.2)
 
-## Execution and safety modes
+Median wall time divided by 288 LPs (32 scenarios × 9 initial stocks; `Small` = 50 vars / 44 rows, `Large` = 390 vars / 236 rows; warmed loop, construction excluded):
 
-`execution_mode` (compile-time dispatch via `Preferences.jl`) and `safe_mode`
-(runtime predicate verification on `LinearProblem`) are independent settings:
+| Configuration | `Small` (1 thread) | `Small` (8 threads) | `Large` (1 thread) | `Large` (8 threads) | Julia heap allocs (288 LPs) |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| **RM (`HiGHSBackend`, `trim_safe`)** | **327 µs/LP** | **49 µs/LP** | **528 µs/LP** | **79 µs/LP** | **0 KB** |
+| JuMP / HiGHS (named, block-guarded) | 343 µs/LP | 50 µs/LP | 639 µs/LP | 95 µs/LP | 656 – 3,968 KB |
+| JuMP / HiGHS (flat preallocated buffers) | 339 µs/LP | 51 µs/LP | 558 µs/LP | 83 µs/LP | 660 – 1,980 KB |
+| **RM (`ClpBackend`, `trim_safe`)** | **36 µs/LP** | **17 µs/LP** | **241 µs/LP** | **39 µs/LP** | **0 KB** |
+| JuMP / Clp.jl (named, block-guarded) | 378 µs/LP | 315 µs/LP | 1,658 µs/LP | 416 µs/LP | 14.9 – 67.5 MB |
 
-| Workflow stage | `execution_mode` | `safe_mode` | Purpose |
-| :--- | :--- | :--- | :--- |
-| **Daily development & debugging** | `"dev"` *(default)* | `true` | Fast compilation & `Revise` updates, clean stacktraces, and automatic verification of every `update_when` condition |
-| **Standard runs & tests** | `"dev"` *(default)* | `false` *(default)* | Fast compilation with selective predicate-based updates |
-| **High-frequency loops & AOT binaries** | `"trim_safe"` | `false` | Concrete family specialization, zero-allocation warm updates and static `juliac --trim=safe` reachability |
+- **With HiGHS** (`HiGHS.jl` supports incremental MOI updates), hand-guarded JuMP and ReactiveModel achieve similar solve speeds—ReactiveModel reaches flat-buffer performance **without maintaining a separate `update!` routine** and with **0 Julia heap allocations** in `"trim_safe"` mode.
+- **With Clp**, `ClpBackend` pushes incremental C updates and warm-starts `Clp_dual` directly, whereas `Clp.jl` 1.4 reloads the native problem after modifications. Full details and reproduction scripts are in [Benchmarks](docs/src/benchmarks.md).
 
-Both `execution_mode` settings enforce the exact same mathematical, `isbits`
-parameter and concrete-key contracts. To switch a project (or a dedicated AOT
-build directory) to `"trim_safe"`, call `set_execution_mode!(:trim_safe)` and
-restart Julia, or add a `LocalPreferences.toml` file:
+### 2. Two execution modes: `"dev"` (default) vs `"trim_safe"`
+
+`Preferences.jl` selects between fast interactive compilation (`"dev"`, default) and static AOT / zero-allocation specialization (`"trim_safe"`), measured on a 25-family `@model`:
+
+| Metric (Apple Silicon, Julia 1.13.2) | `"dev"` *(default)* | `"trim_safe"` |
+| :--- | ---: | ---: |
+| Cold build + 1st solve (25 var + 25 constraint families) | **2.0 s** | 8.9 s |
+| Incremental 1-constraint edit with `Revise` | **~0.05 s** | ~0.9 s |
+| Internal payload type spelling | **25 B** | 20.9 KB |
+| Warm 200-LP RHS sweep (`ClpBackend`, 60×60 LP) | 35 µs/LP | **12 µs/LP (0 allocs)** |
+| `juliac --trim=safe` standalone native binary | — | **Supported** |
+
+Switch modes in an AOT build project (or via `set_execution_mode!(:trim_safe)` + restart) without touching model code:
 
 ```toml
+# LocalPreferences.toml
 [ReactiveModel]
 execution_mode = "trim_safe"
 ```
 
-Individual `@model` constructors, `ProblemDefinition` and `LinearProblem` also
-accept `mode=:dev` or `mode=:trim_safe` inside a `"dev"` session. See
-[compilation and trimming](docs/src/guide/trimming.md) for details.
+*(Independently, pass `safe_mode=true` to `LinearProblem` while developing to verify every `update_when` condition against full formula evaluation via `update_report(problem)`.)*
 
-## Scope and related tools
+---
 
-The primary target is continuous LPs with fixed variable and constraint
-families. HiGHS also supports integer and binary variables through
-`domain=:integer` and `domain=:binary`. Backend capabilities are summarized in
-the [backend guide](docs/src/backends.md). The HiGHS backend calls `HiGHS_jll`
-directly.
+## Core rules in 30 seconds
 
-[JuMP](https://jump.dev/JuMP.jl/stable/),
-[MathOptInterface](https://jump.dev/MathOptInterface.jl/stable/) (MOI) and
-[ParametricOptInterface](https://jump.dev/ParametricOptInterface.jl/stable/)
-(POI) form Julia's mature, general-purpose mathematical optimization ecosystem,
-covering broad problem classes (LP, MILP, conic and nonlinear), dynamic
-structural modifications and a wide range of solvers. ReactiveModel explores a
-narrower, specialized contract where fixed-structure LP/MILP formulas of
-`(data, point)` drive both initial construction and incremental updates. See
-[modeling approaches](docs/src/why/ergonomics.md) for an overview and
-[translating a JuMP model](docs/src/guide/from-jump.md) for a step-by-step
-migration guide.
+1. **`data` (`ConstData`)** holds arrays, dicts and graphs by reference—keep them constant during solves, and call `rebuild!(problem)` if you mutate them.
+2. **`point` (`Parameters`)** is an `isbits` `NamedTuple` or `struct` (e.g. `(t=1, scenario=2)`) with a fixed concrete type per `LinearProblem`.
+3. **`Solution` is a reused live view**—copy scalars or vectors (`[primal(sol, :x, i) for i in I]`) before the next `solve`.
+4. **Concurrency**—give each worker task its own workspace via `similar(problem)` sharing read-only `ConstData`.
 
-Performance depends on the model, update pattern, solver and requested results.
-The [serial/parallel protocol](docs/src/parallel-results.md) describes comparisons
-with explicit JuMP/Clp and JuMP/HiGHS implementations on generated inputs. The
-[JuMP comparison code](docs/src/benchmarks-jump.md) explains the baseline, and the
-[input specification](docs/src/benchmark-inputs.md) defines the synthetic presets.
-Use the [benchmark method](docs/src/benchmarks.md) to collect validated numerical
-outputs, timings and allocations for your checkout and machine. Julia allocation
-counts exclude native solver memory.
-
-The trimming workload has been compiled with Julia 1.13.2, JuliaC 0.3.9 and
-HiGHS on macOS aarch64, then executed at several runtime sizes. This evidence
-is specific to the tested application. See [compilation](docs/src/guide/trimming.md).
-The [design guide](docs/src/guide/design.md) explains family specialization,
-execution plans, numerical storage and backend interfaces. The
-[compilation diagnostic](docs/src/compilation-results.md) separates first use
-from warmed execution and examines reductions in business functions.
-
-## Documentation and verification
-
-The [online manual](https://laurentplagne.github.io/ReactiveModel.jl/) is built and
-published from `main` after the CI tests and executable documentation pass.
-Its [Markdown sources](docs/src/index.md) are also available in this repository.
-
-Start with [installation](docs/src/installation.md) and
-[your first model](docs/src/tutorials/first-model.md). The manual then covers
-[business functions and safe updates](docs/src/tutorials/business-functions.md),
-[indexed families](docs/src/tutorials/indexed-families.md),
-[a reservoir stage problem](docs/src/tutorials/bellman-recursion.md),
-[a small SDDP training loop](docs/src/tutorials/sddp.md),
-[function-based construction](docs/src/tutorials/first-model-functional.md),
-[translating from JuMP](docs/src/guide/from-jump.md),
-[data and dependencies](docs/src/guide/concepts.md), and
-[results and the solve cycle](docs/src/guide/solve-cycle.md).
-
-From the repository root:
-
-```sh
-julia --startup-file=no --project=. -e 'using Pkg; Pkg.test(; allow_reresolve=false)'
-julia --startup-file=no --project=docs -e 'using Pkg; Pkg.instantiate()'
-julia --startup-file=no --project=docs docs/make.jl
-```
-
-The documentation build executes tutorial examples and writes `docs/build/`.
-Open `docs/build/index.html` locally. See [contribution instructions](CONTRIBUTING.md).
-
-## Author and license
+## License
 
 Laurent Plagne — <laurent.plagne@gmail.com>. Released under the [MIT license](LICENSE).
