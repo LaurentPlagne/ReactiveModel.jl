@@ -128,21 +128,33 @@ prod2 = [primal(sol2, :production, g) for g in 1:2] # [80.0, 30.0]
 
 ## Benchmarks at a glance
 
-### 1. Repeated solves (288 synthetic cascade LPs per sweep, Apple M1 Max, Julia 1.13.2)
+Measured on **288 synthetic cascade LPs** per sweep (Apple M1 Max, Julia 1.13.2, `JuMP 1.32.1`, `HiGHS 1.26.1`, `Clp 1.4.0`, `ThreadTeams 1.3.0`; `Small` = 50×44, `Large` = 390×236; median of 11 passes, construction excluded):
 
-Median wall time divided by 288 LPs (32 scenarios × 9 initial stocks; `Small` = 50 vars / 44 rows, `Large` = 390 vars / 236 rows; warmed loop, construction excluded):
+### Act 1 — Incremental `HiGHS`: ergonomics vs speed
 
-| Configuration | `Small` (1 thread) | `Small` (8 threads) | `Large` (1 thread) | `Large` (8 threads) | Julia heap allocs (288 LPs) |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| **RM (`HiGHSBackend`, `trim_safe`)** | **327 µs/LP** | **49 µs/LP** | **528 µs/LP** | **79 µs/LP** | **0 KB** |
-| JuMP / HiGHS (named, block-guarded) | 343 µs/LP | 50 µs/LP | 639 µs/LP | 95 µs/LP | 656 – 3,968 KB |
-| JuMP / HiGHS (flat preallocated buffers) | 339 µs/LP | 51 µs/LP | 558 µs/LP | 83 µs/LP | 660 – 1,980 KB |
-| **RM (`ClpBackend`, `trim_safe`)** | **36 µs/LP** | **17 µs/LP** | **241 µs/LP** | **39 µs/LP** | **0 KB** |
-| JuMP / Clp.jl (named, block-guarded) | 378 µs/LP | 315 µs/LP | 1,658 µs/LP | 416 µs/LP | 15.0 – 67.5 MB |
-| JuMP / Clp.jl (flat preallocated buffers) | 378 µs/LP | 314 µs/LP | 1,617 µs/LP | 402 µs/LP | 14.9 – 65.3 MB |
+![Act 1: HiGHS ergonomics vs speed](docs/src/assets/bench-highs-stages.svg)
 
-- **With HiGHS** (`HiGHS.jl` supports incremental MOI updates), hand-guarded JuMP and ReactiveModel achieve similar solve speeds—ReactiveModel reaches flat-buffer performance **without maintaining a separate `update!` routine** and with **0 Julia heap allocations** in `"trim_safe"` mode.
-- **With Clp**, `ClpBackend` pushes incremental C updates and warm-starts `Clp_dual` directly, whereas `Clp.jl` 1.4 reloads the native problem after modifications. Full details and reproduction scripts are in [Benchmarks](docs/src/benchmarks.md).
+| Configuration (`HiGHS_jll`) | `Small` (1T / 8T) | `Large` (1T / 8T) | Julia allocs / 288 LPs |
+| :--- | ---: | ---: | ---: |
+| **RM (`HiGHSBackend`, `trim_safe`)** | **332 / 48 µs** | **529 / 83 µs** | **0 B** |
+| JuMP / HiGHS (flat buffers) | 342 / 52 µs | 562 / 86 µs | 660 KiB – 1.93 MiB |
+| JuMP / HiGHS (named, guarded) | 346 / 51 µs | 643 / 97 µs | 656 KiB – 3.87 MiB |
+| JuMP / HiGHS (named, unconditional) | 394 / 58 µs | 991 / 145 µs | 2.38 – 16.44 MiB |
+
+With an incremental MOI solver (`HiGHS.jl`), JuMP can approach RM's speed (`562 µs` vs `529 µs` on Large 1T), but only by moving from idiomatic named updates (`991 µs`) to guarded blocks (`643 µs`) and finally flat preallocated buffers (`562 µs`). ReactiveModel keeps a single `@model` with **0 Julia heap allocations**.
+
+### Act 2 — Unlocking `Clp` warm-start
+
+![Act 2: Unlocking Clp warm-start](docs/src/assets/bench-clp-vs-highs.svg)
+
+| Configuration (`Clp_jll`) | `Small` (1T / 8T) | `Large` (1T / 8T) | Julia allocs / 288 LPs |
+| :--- | ---: | ---: | ---: |
+| **RM (`ClpBackend`, `trim_safe`)** | **37 / 16 µs** | **239 / 39 µs** | **0 B** |
+| JuMP / Clp.jl (flat + `reset_inner`) | 148 / 57 µs | 1,379 / 218 µs | 14.5 – 63.8 MiB |
+| JuMP / Clp.jl (flat, warm opts) | 437 / 344 µs | 1,687 / 420 µs | 14.6 – 63.8 MiB |
+| JuMP / Clp.jl (named, unconditional) | 849 / 702 µs | 2,351 / 790 µs | 37.8 – 176.9 MiB |
+
+`Clp_dual` warm-start is **2×–9× faster than HiGHS** on small and medium LPs (`37–239 µs`), whereas `Clp.jl` 1.4 (in maintenance mode) reloads the LP cold (`supports_incremental_interface == false`). Switching to `backend=ClpBackend()` in ReactiveModel unlocks Clp's warm-start with zero model changes. Full tables (`Medium` included), side-by-side staged code, and reproduction scripts are in [Benchmarks](docs/src/benchmarks.md).
 
 ### 2. Two execution modes: `"dev"` (default) vs `"trim_safe"`
 

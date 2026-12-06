@@ -107,16 +107,19 @@ ReactiveModel focuses on fixed-topology LP/MILP families solved repeatedly acros
 ## Benchmarks at a glance
 
 Measured on **288 synthetic cascade LPs** per sweep (Apple M1 Max, Julia 1.13.2;
-`Small` = 50 vars / 44 rows, `Large` = 390 vars / 236 rows):
+`Small` = 50×44, `Medium` = 172×102, `Large` = 390×236):
 
-| Configuration | `Small` (1T / 8T) | `Large` (1T / 8T) | Julia heap allocs (288 LPs) |
-| :--- | ---: | ---: | ---: |
-| **RM (`HiGHSBackend`, `trim_safe`)** | **327 / 49 µs** | **528 / 79 µs** | **0 KB** |
-| JuMP / HiGHS (named, block-guarded) | 343 / 50 µs | 639 / 95 µs | 656 – 3,968 KB |
-| JuMP / HiGHS (flat preallocated buffers) | 339 / 51 µs | 558 / 83 µs | 660 – 1,980 KB |
-| **RM (`ClpBackend`, `trim_safe`)** | **36 / 17 µs** | **241 / 39 µs** | **0 KB** |
-| JuMP / Clp.jl (named, block-guarded) | 378 / 315 µs | 1,658 / 416 µs | 15.0 – 67.5 MB |
-| JuMP / Clp.jl (flat preallocated buffers) | 378 / 314 µs | 1,617 / 402 µs | 14.9 – 65.3 MB |
+![Act 1: HiGHS ergonomics vs speed](assets/bench-highs-stages.svg)
+
+With an incremental MOI solver (`HiGHS.jl`), hand-tuned flat-buffer JuMP
+approaches ReactiveModel's speed (`562 µs` vs `529 µs` on Large 1T), whereas
+ReactiveModel keeps a single `@model` with **0 B** Julia heap allocations.
+
+![Act 2: Unlocking Clp warm-start](assets/bench-clp-vs-highs.svg)
+
+`Clp_dual` warm-start is **2×–9× faster than HiGHS** on small and medium LPs
+(`37–239 µs`), while `Clp.jl` 1.4 (in maintenance mode) reloads the LP cold;
+`backend=ClpBackend()` unlocks Clp's warm-start without changing `@model`.
 
 And for interactive comfort vs AOT deployment (`Preferences.jl` `execution_mode`,
 25-family `@model`):
@@ -125,7 +128,8 @@ And for interactive comfort vs AOT deployment (`Preferences.jl` `execution_mode`
 - **`"trim_safe"`**: **0 B** warm Julia allocations and full
   `juliac --trim=safe` native binary support.
 
-See [benchmarks & comparison](benchmarks.md) for full tables and reproduction scripts.
+See [benchmarks & comparison](benchmarks.md) for full HiGHS & Clp tables,
+staged side-by-side code, and reproduction scripts.
 
 ## Where to go next
 

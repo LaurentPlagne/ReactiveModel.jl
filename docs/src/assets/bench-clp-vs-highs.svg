@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 860 390">
+  <title id="title">Act 2 — Unlocking Clp warm-start (Small / Medium / Large, 1T): why RM/Clp is fastest</title>
+  <desc id="desc">Three stacked horizontal bar chart panels comparing single-thread median microseconds per LP across Small (50×44), Medium (172×102), and Large (390×236) benchmarks with Clp_jll and HiGHS_jll. RM ClpBackend achieves 37 µs, 68 µs, and 239 µs with 0 B Julia allocations, outperforming both JuMP/Clp.jl (437–1,687 µs) and RM/HiGHS (332–529 µs).</desc>
+  <style>
+    .font { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .title { font-size: 16.5px; font-weight: 700; fill: #0f172a; }
+    .subtitle { font-size: 11.5px; fill: #475569; }
+    .phead { font-size: 12px; font-weight: 700; fill: #0f172a; }
+    .pscale { font-size: 10.5px; fill: #64748b; }
+    .label { font-size: 11px; fill: #334155; }
+    .label-clp { font-size: 11px; font-weight: 600; fill: #0f766e; }
+    .label-highs { font-size: 11px; font-weight: 600; fill: #065f46; }
+    .val { font-size: 11px; font-weight: 600; fill: #0f172a; }
+    .val-clp { font-size: 11px; font-weight: 700; fill: #0f766e; }
+    .alloc { font-size: 10.5px; font-weight: 500; fill: #64748b; }
+    .alloc-zero { font-size: 10.5px; font-weight: 600; fill: #047857; }
+    .grid { stroke: #e2e8f0; stroke-width: 1; }
+    .axis { stroke: #cbd5e1; stroke-width: 1; }
+    .takeaway { font-size: 11px; fill: #334155; }
+  </style>
+
+  <!-- Card background -->
+  <rect x="1" y="1" width="858" height="388" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="24" y="28" class="font title">Act 2 — Unlocking Clp warm-start (Small / Medium / Large, 1T): why RM/Clp is fastest</text>
+  <text x="24" y="46" class="font subtitle">Median µs / LP (lower is better) · same Clp_jll &amp; HiGHS_jll binaries · 288 LPs per sweep</text>
+  <line x1="24" y1="56" x2="836" y2="56" stroke="#e2e8f0" stroke-width="1"/>
+
+  <!-- ================= PANEL 1: Small (50x44, 1T) · 0-500 µs (x=275, max_w=430, 0.86 px/µs) ================= -->
+  <text x="24" y="73" class="font phead">Small (50×44, 1T)</text>
+  <text x="705" y="73" text-anchor="end" class="font pscale">0–500 µs (100 µs grid)</text>
+  <line x1="275" y1="78" x2="275" y2="148" class="axis"/>
+  <line x1="361" y1="78" x2="361" y2="148" class="grid"/>
+  <line x1="447" y1="78" x2="447" y2="148" class="grid"/>
+  <line x1="533" y1="78" x2="533" y2="148" class="grid"/>
+  <line x1="619" y1="78" x2="619" y2="148" class="grid"/>
+  <line x1="705" y1="78" x2="705" y2="148" class="grid"/>
+
+  <text x="24" y="89" class="font label">JuMP / Clp.jl (flat, reloads LP)</text>
+  <rect x="275" y="79" width="375.8" height="13" rx="3" fill="#64748b"/>
+  <text x="657" y="89" class="font val">437 µs <tspan class="alloc">· 14.6 MiB</tspan></text>
+
+  <text x="24" y="106" class="font label-highs">RM / HiGHS (incremental)</text>
+  <rect x="275" y="96" width="285.5" height="13" rx="3" fill="#059669"/>
+  <text x="567" y="106" class="font val">332 µs <tspan class="alloc-zero">· 0 B</tspan></text>
+
+  <text x="24" y="123" class="font label">JuMP / Clp.jl (flat + reset_inner)</text>
+  <rect x="275" y="113" width="127.3" height="13" rx="3" fill="#3b82f6"/>
+  <text x="409" y="123" class="font val">148 µs <tspan class="alloc">· 14.5 MiB</tspan></text>
+
+  <rect x="16" y="129" width="828" height="17" rx="4" fill="#f0fdfa"/>
+  <text x="24" y="141" class="font label-clp">RM / ClpBackend (incremental warm-start)</text>
+  <rect x="275" y="131" width="31.8" height="13" rx="3" fill="#0d9488"/>
+  <text x="313" y="141" class="font val-clp">37 µs <tspan class="alloc-zero">· 0 B</tspan></text>
+
+  <!-- ================= PANEL 2: Medium (172x102, 1T) · 0-700 µs (x=275, max_w=430, 0.614286 px/µs) ================= -->
+  <text x="24" y="167" class="font phead">Medium (172×102, 1T)</text>
+  <text x="705" y="167" text-anchor="end" class="font pscale">0–700 µs (200 µs grid)</text>
+  <line x1="275" y1="172" x2="275" y2="242" class="axis"/>
+  <line x1="397.9" y1="172" x2="397.9" y2="242" class="grid"/>
+  <line x1="520.7" y1="172" x2="520.7" y2="242" class="grid"/>
+  <line x1="643.6" y1="172" x2="643.6" y2="242" class="grid"/>
+
+  <text x="24" y="183" class="font label">JuMP / Clp.jl (flat, reloads LP)</text>
+  <rect x="275" y="173" width="382.7" height="13" rx="3" fill="#64748b"/>
+  <text x="664" y="183" class="font val">623 µs <tspan class="alloc">· 44.2 MiB</tspan></text>
+
+  <text x="24" y="200" class="font label-highs">RM / HiGHS (incremental)</text>
+  <rect x="275" y="190" width="210.7" height="13" rx="3" fill="#059669"/>
+  <text x="492" y="200" class="font val">343 µs <tspan class="alloc-zero">· 0 B</tspan></text>
+
+  <text x="24" y="217" class="font label">JuMP / Clp.jl (flat + reset_inner)</text>
+  <rect x="275" y="207" width="203.3" height="13" rx="3" fill="#3b82f6"/>
+  <text x="485" y="217" class="font val">331 µs <tspan class="alloc">· 44.2 MiB</tspan></text>
+
+  <rect x="16" y="223" width="828" height="17" rx="4" fill="#f0fdfa"/>
+  <text x="24" y="235" class="font label-clp">RM / ClpBackend (incremental warm-start)</text>
+  <rect x="275" y="225" width="41.8" height="13" rx="3" fill="#0d9488"/>
+  <text x="323" y="235" class="font val-clp">68 µs <tspan class="alloc-zero">· 0 B</tspan></text>
+
+  <!-- ================= PANEL 3: Large (390x236, 1T) · 0-1,800 µs (x=275, max_w=430, 0.238889 px/µs) ================= -->
+  <text x="24" y="261" class="font phead">Large (390×236, 1T)</text>
+  <text x="705" y="261" text-anchor="end" class="font pscale">0–1,800 µs (500 µs grid)</text>
+  <line x1="275" y1="266" x2="275" y2="336" class="axis"/>
+  <line x1="394.4" y1="266" x2="394.4" y2="336" class="grid"/>
+  <line x1="513.9" y1="266" x2="513.9" y2="336" class="grid"/>
+  <line x1="633.3" y1="266" x2="633.3" y2="336" class="grid"/>
+
+  <text x="24" y="277" class="font label">JuMP / Clp.jl (flat, reloads LP)</text>
+  <rect x="275" y="267" width="403.0" height="13" rx="3" fill="#64748b"/>
+  <text x="684" y="277" class="font val">1,687 µs <tspan class="alloc">· 63.8 MiB</tspan></text>
+
+  <text x="24" y="294" class="font label">JuMP / Clp.jl (flat + reset_inner)</text>
+  <rect x="275" y="284" width="329.4" height="13" rx="3" fill="#3b82f6"/>
+  <text x="611" y="294" class="font val">1,379 µs <tspan class="alloc">· 63.8 MiB</tspan></text>
+
+  <text x="24" y="311" class="font label-highs">RM / HiGHS (incremental)</text>
+  <rect x="275" y="301" width="126.4" height="13" rx="3" fill="#059669"/>
+  <text x="408" y="311" class="font val">529 µs <tspan class="alloc-zero">· 0 B</tspan></text>
+
+  <rect x="16" y="317" width="828" height="17" rx="4" fill="#f0fdfa"/>
+  <text x="24" y="329" class="font label-clp">RM / ClpBackend (incremental warm-start)</text>
+  <rect x="275" y="319" width="57.1" height="13" rx="3" fill="#0d9488"/>
+  <text x="338" y="329" class="font val-clp">239 µs <tspan class="alloc-zero">· 0 B</tspan></text>
+
+  <!-- Takeaway box -->
+  <rect x="24" y="343" width="812" height="38" rx="6" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="36" y="359" class="font takeaway"><tspan style="font-weight:600;fill:#0f172a;">Takeaway:</tspan> Clp_dual warm-start is 2×–9× faster than HiGHS on small/medium LPs, but Clp.jl 1.4 reloads the LP cold.</text>
+  <text x="36" y="374" class="font takeaway">RM's direct ClpBackend unlocks Clp without changing <tspan style="font-family:ui-monospace,monospace;">@model</tspan>.</text>
+</svg>
