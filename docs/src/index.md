@@ -113,8 +113,10 @@ Measured on **288 synthetic cascade LPs** per sweep (Apple M1 Max, Julia 1.13.2;
 | :--- | ---: | ---: | ---: |
 | **RM (`HiGHSBackend`, `trim_safe`)** | **327 / 49 µs** | **528 / 79 µs** | **0 KB** |
 | JuMP / HiGHS (named, block-guarded) | 343 / 50 µs | 639 / 95 µs | 656 – 3,968 KB |
+| JuMP / HiGHS (flat preallocated buffers) | 339 / 51 µs | 558 / 83 µs | 660 – 1,980 KB |
 | **RM (`ClpBackend`, `trim_safe`)** | **36 / 17 µs** | **241 / 39 µs** | **0 KB** |
-| JuMP / Clp.jl (named, block-guarded) | 378 / 315 µs | 1,658 / 416 µs | 14.9 – 67.5 MB |
+| JuMP / Clp.jl (named, block-guarded) | 378 / 315 µs | 1,658 / 416 µs | 15.0 – 67.5 MB |
+| JuMP / Clp.jl (flat preallocated buffers) | 378 / 314 µs | 1,617 / 402 µs | 14.9 – 65.3 MB |
 
 And for interactive comfort vs AOT deployment (`Preferences.jl` `execution_mode`,
 25-family `@model`):

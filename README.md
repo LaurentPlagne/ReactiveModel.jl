@@ -138,7 +138,8 @@ Median wall time divided by 288 LPs (32 scenarios × 9 initial stocks; `Small` =
 | JuMP / HiGHS (named, block-guarded) | 343 µs/LP | 50 µs/LP | 639 µs/LP | 95 µs/LP | 656 – 3,968 KB |
 | JuMP / HiGHS (flat preallocated buffers) | 339 µs/LP | 51 µs/LP | 558 µs/LP | 83 µs/LP | 660 – 1,980 KB |
 | **RM (`ClpBackend`, `trim_safe`)** | **36 µs/LP** | **17 µs/LP** | **241 µs/LP** | **39 µs/LP** | **0 KB** |
-| JuMP / Clp.jl (named, block-guarded) | 378 µs/LP | 315 µs/LP | 1,658 µs/LP | 416 µs/LP | 14.9 – 67.5 MB |
+| JuMP / Clp.jl (named, block-guarded) | 378 µs/LP | 315 µs/LP | 1,658 µs/LP | 416 µs/LP | 15.0 – 67.5 MB |
+| JuMP / Clp.jl (flat preallocated buffers) | 378 µs/LP | 314 µs/LP | 1,617 µs/LP | 402 µs/LP | 14.9 – 65.3 MB |
 
 - **With HiGHS** (`HiGHS.jl` supports incremental MOI updates), hand-guarded JuMP and ReactiveModel achieve similar solve speeds—ReactiveModel reaches flat-buffer performance **without maintaining a separate `update!` routine** and with **0 Julia heap allocations** in `"trim_safe"` mode.
 - **With Clp**, `ClpBackend` pushes incremental C updates and warm-starts `Clp_dual` directly, whereas `Clp.jl` 1.4 reloads the native problem after modifications. Full details and reproduction scripts are in [Benchmarks](docs/src/benchmarks.md).
