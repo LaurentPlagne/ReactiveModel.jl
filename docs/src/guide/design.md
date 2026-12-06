@@ -25,24 +25,30 @@ under `ext/`; file separation does not add runtime dispatch.
 
 ## What enters a type
 
-The mathematical definition uses tuples of concrete blocks and a named view of
-the same objects. Adding a family or changing its callback type produces a new
-definition type.
+ReactiveModel shares 100% of its numerical assembly, sparse diffing, workspace
+buffers, `safe_mode` checks and backend calls across two compile-time execution
+modes (`Preferences.jl` key `execution_mode`):
 
-`LinearProblem` retains the original `ConstData` object through a field typed by
-the study-data type, without exposing its mathematical schema in the problem's
-type parameters. A fixed execution handle roots the concrete definition, update
-plan and workspace. Its adapter is generated with a concrete `@cfunction`
-signature for that payload. Numerical assembly, updates, lazy result layout,
-data replacement and same-backend cloning pass through this boundary. Callback
-methods remain statically reachable for the tested trimming paths.
+- **In `:dev` mode (default)**, `@model` and `ProblemDefinition` store variable
+  and constraint families in homogeneous `Vector` containers (`_DevVariableBlock`
+  and `_DevConstraintBlock`), use a single `_KeyIndex{Any}` lookup group, and
+  dispatch directly in Julia without `@cfunction`. Client models compile rapidly
+  regardless of the number of distinct families, `@model` uses a deterministic
+  per-module identity so `Revise` updates individual edited constraints in place,
+  and user `LineNumberNode` locations are preserved in stacktraces.
+- **In `:trim_safe` mode** (`execution_mode = "trim_safe"` or `mode=:trim_safe`),
+  the mathematical definition uses concrete tuples of blocks alongside a named
+  view. `LinearProblem` keeps those callback and schema types out of its own type
+  parameters behind a fixed `_ExecutionHandle` whose adapter is generated with a
+  concrete `@cfunction` signature. Callback methods remain statically reachable
+  for `juliac --trim=safe` while warm updates run without Julia heap allocations.
 
-Different formulas can share a `LinearProblem` type when study-data, parameter,
-backend and distinct result key types match. Result families are grouped by
-key type; their names and counts are runtime metadata. Adding another family
-with an existing key type does not enlarge the public problem, workspace or
-solution type. A new distinct key type can still change those types. This
-reduces actual public type parameters, separately from abbreviated printing.
+In `:trim_safe` mode, different formulas share a `LinearProblem` type when
+study-data, parameter, backend and distinct result key types match. Result
+families are grouped by key type; their names and counts are runtime metadata.
+Adding another family with an existing key type does not enlarge the public
+problem, workspace or solution type. In `:dev` mode, workspace and solution
+types depend only on the parameter and backend types.
 
 The handle owns a GC root for its payload and a reusable argument slot. Calls
 preserve the handle, and the slot is cleared on success and exceptions. Each
@@ -68,13 +74,14 @@ loop lengths, not the number of family types. The executed
 [business-function example](../tutorials/business-functions.md) supplies complete
 functions of `(study_data, study_parameters)`.
 
-## Bounded specialization
+## Bounded specialization (`:trim_safe` mode)
 
-Concrete tuples are useful here, but unbounded inlining is expensive. The
-execution plan stores groups of at most eight families, constructed once, with
-call boundaries between groups. Shared numerical kernels are separate from
-callbacks, limiting the machinery compiled into every family's code. Eight is
-an internal engineering choice, not an optimum established for all Julia versions.
+In `:trim_safe` mode, concrete tuples keep every callback statically reachable,
+while unbounded inlining is avoided by storing groups of at most eight families
+(`_FamilyPlan`), constructed once, with `@noinline` call boundaries between
+groups. Shared numerical kernels remain separate from callbacks. (In `:dev`
+mode, updaters are stored in a flat `Vector` and compiled once in
+`ReactiveModel`.)
 
 The visitor explicitly specializes its forwarded callable as `f::F where F`.
 Julia can avoid specializing a function argument that is only forwarded; see

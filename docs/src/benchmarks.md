@@ -1,65 +1,62 @@
 # Benchmark method and reproduction
 
-The benchmark scripts use deterministic synthetic LPs with explicit graph and
-coefficient choices. Read the [input specification](benchmark-inputs.md),
-[comparison code](benchmarks-jump.md) and [serial/parallel protocol](parallel-results.md)
-before collecting or interpreting a run.
+The `benchmarks/` directory provides standalone scripts on deterministic
+synthetic cascade LPs so you can verify numerical agreement and measure cold
+compilation, serial updates and parallel throughput on your own machine and
+Julia version.
 
-## Check numerical consistency
+## Overview of benchmark scripts
 
-From the repository root, in a POSIX shell:
+All multi-frontend comparisons use the separate `--project=benchmarks`
+environment (which adds `JuMP`, `Clp.jl`, `HiGHS.jl`, `ParametricOptInterface`
+and `ThreadTeams` without adding them to `ReactiveModel`'s runtime dependencies).
+
+| Script | Focus | Project | Example command |
+| :--- | :--- | :--- | :--- |
+| `benchmarks/test_reproduce.jl` | Quick numerical consistency smoke test across frontends | `--project=benchmarks` | `julia --startup-file=no --project=benchmarks benchmarks/test_reproduce.jl` |
+| `benchmarks/test_frontends.jl` | Check Small/Medium/Large cascade presets across RM, JuMP, MOI and POI | `--project=benchmarks` | `julia --startup-file=no --project=benchmarks benchmarks/test_frontends.jl small medium large` |
+| `benchmarks/reproduce.jl` | Short serial comparison writing TOML records | `--project=benchmarks` | `julia --startup-file=no --project=benchmarks benchmarks/reproduce.jl "$out" 5` |
+| `benchmarks/parallel_comparison.jl` | Serial & multi-thread throughput across 288+ LPs (see [serial/parallel protocol](parallel-results.md)) | `--project=benchmarks -t 8` | `julia --startup-file=no --project=benchmarks -t 8 benchmarks/parallel_comparison.jl "$out" 11 8 32 9` |
+| `benchmarks/compilation_scaling.jl` | Cold compilation vs family count `N` and key count `K` (see [compilation protocol](compilation-results.md)) | `--project=.` | `julia --startup-file=no --project=. benchmarks/compilation_scaling.jl "$out/f4.toml" 4 1` |
+| `benchmarks/diagnose_clp_cache.jl` | Adapter cache-reload diagnostics for Clp (see [adapter diagnostics](benchmark-diagnostics.md)) | `--project=benchmarks` | `julia --startup-file=no --project=benchmarks benchmarks/diagnose_clp_cache.jl "$out" 11` |
+
+## Run numerical consistency checks first
 
 ```sh
 julia --startup-file=no --project=benchmarks -e 'using Pkg; Pkg.instantiate()'
 julia --startup-file=no --project=benchmarks benchmarks/test_reproduce.jl
 julia --startup-file=no --project=benchmarks benchmarks/test_frontends.jl small medium large
-rm_consistency=$(mktemp -d)
-julia --startup-file=no --project=benchmarks benchmarks/reproduce.jl "$rm_consistency" 5
 ```
 
-The small serial comparison uses JuMP, MOI and POI on six points per preset.
-It checks objectives and feasibility before timing. The larger parallel harness
-also recomputes objectives from primal values, checks every assigned point and
-records native library identity. Equivalent models can have different optimal
-primal or dual solutions, so vector equality is not required.
+Every benchmark harness verifies objective agreement and primal feasibility
+before timing. On degenerate LPs, distinct primal or dual vectors can achieve
+the same optimal objective value.
 
-## Choose a matched comparison
+## Select and record the execution mode
 
-Keep the solver, options, point sequence and requested result queries comparable.
-The included paths distinguish flat-array and named JuMP formulations, guarded
-and unconditional updates, default options, and an explicit Clp cache reset.
-Record adapter reloads as part of the implementation being measured. Equal
-native solver binaries do not imply equal model-state reuse or entry points.
+ReactiveModel defaults to `execution_mode = "dev"` for fast interactive
+compilation. When benchmarking specialized warm-loop throughput or zero Julia
+heap allocations alongside `safe_mode=false`, configure `execution_mode = "trim_safe"`
+in the benchmark environment's `LocalPreferences.toml`:
 
-If the solver changes too, report a complete frontend/solver comparison rather
-than attributing the difference to syntax. Record row/column counts, update
-policies and numerical checks alongside timings.
+```toml
+[ReactiveModel]
+execution_mode = "trim_safe"
+```
 
-## State timing boundaries
+Always record both `execution_mode` (`"dev"` vs `"trim_safe"`) and `safe_mode`
+(`false` vs `true`) alongside your timing results.
 
-The [parallel command](parallel-results.md#Run-the-benchmark) excludes construction,
-compilation, validation, warmup and pre-sample GC from repeated-solve timings.
-It includes numerical updates, optimization, objective queries and, in parallel,
-team dispatch, completion and reduction. Serial and parallel runs cover the
-same total point set with an independent model per chunk.
+## Matched comparisons and reporting checklist
 
-Report sample counts, medians and observed ranges. A range is not a confidence
-interval. Julia allocation probes exclude native memory; warmed kernels and
-complete team traversals have different boundaries. The supplied RM timing
-paths use `safe_mode=false`; safe checking needs its own measurement.
-
-## Keep a reproducible record
-
-Retain raw output with the source revision and local changes, manifest, Julia
-and package versions, backend options, input dimensions and seeds, machine and
-thread configuration, and timing exclusions. The scripts write local TOML
-records; do not mix records from different source or environment versions.
-
-Run campaigns sequentially on an otherwise available machine. Background load,
-CPU frequency and cache state can affect observations. Record depot cache state
-and validate installation and platform coverage separately.
-
-Fixed-cut LP timings do not measure cut insertion, rebuilds or full SDDP
-training. The [performance guide](why/performance.md) gives application adoption
-criteria, and the [compilation protocol](compilation-results.md) separates
-first-use costs from repeated execution.
+1. **Match the mathematical problem and solver settings**: keep row/column
+   counts, tolerances, presolve settings and point sequences identical when
+   isolating update overhead; see [JuMP comparison code](benchmarks-jump.md) and
+   [synthetic input specification](benchmark-inputs.md).
+2. **State timing boundaries**: the [parallel protocol](parallel-results.md#Run-the-benchmark)
+   excludes construction, compilation, warmup and pre-sample GC from
+   repeated-solve timings, while [compilation scaling](compilation-results.md)
+   measures cold definition, construction and first solve separately.
+3. **Retain environment metadata**: save the raw TOML output together with the
+   Git revision, `Manifest.toml`, Julia version, CPU model, thread count and
+   competing machine load.

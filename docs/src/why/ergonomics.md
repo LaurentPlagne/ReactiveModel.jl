@@ -1,73 +1,106 @@
 # Modeling approaches
 
-Several Julia tools support repeated optimization. Their abstractions address
-different needs; a choice should consider the model classes, solver support,
-parameter contract and maintenance requirements of the application.
+Julia offers mature, well-established tools for mathematical optimization.
+Choosing how to represent and update an optimization problem depends on the
+problem class, whether the model's structure evolves between solves, solver
+requirements, and how parameter dependencies are maintained in application code.
 
-## Related tools
+## Ecosystem overview
 
-[JuMP](https://jump.dev/JuMP.jl/stable/) provides an algebraic modeling language
-and access to multiple solvers. A model can be retained and modified between
-solves: rebuilding at every point is not required. Its manual describes
-[constraint modification](https://jump.dev/JuMP.jl/stable/manual/constraints/#Modify-a-constant-term).
+- **[JuMP](https://jump.dev/JuMP.jl/stable/)** is Julia's standard algebraic
+  modeling language. It supports linear, mixed-integer, quadratic, conic and
+  nonlinear optimization across dozens of open-source and commercial solvers, as
+  well as solver callbacks and arbitrary structural changes. A JuMP model can be
+  kept in memory and modified incrementally between solves; see JuMP's manual on
+  [modifying constraints](https://jump.dev/JuMP.jl/stable/manual/constraints/#Modify-a-constant-term)
+  and variable bounds.
+- **[MathOptInterface](https://jump.dev/MathOptInterface.jl/stable/) (MOI)** is
+  the foundational solver abstraction layer underlying JuMP. Using MOI directly
+  gives fine-grained control over variable/constraint indices, sets, bridges and
+  in-place modification operations across solvers.
+- **[ParametricOptInterface](https://jump.dev/ParametricOptInterface.jl/stable/)
+  (POI)** builds on JuMP and MOI to represent parameters explicitly inside an
+  optimization model so parameter values can be updated and re-solved without
+  manual coefficient bookkeeping.
+- **ReactiveModel** focuses on a narrower, specialized problem class:
+  **fixed-structure linear and mixed-integer linear programs (LPs/MILPs)** solved
+  repeatedly across `isbits` parameter points. Formulas of `(study_data, point)`
+  are written once (via `@model` or callbacks), dependencies are inferred or
+  checked via `safe_mode`, and numerical deltas are sent directly to persistent
+  backends.
 
-[MathOptInterface](https://jump.dev/MathOptInterface.jl/stable/) (MOI) provides a
-common solver interface, including model modification operations. Using it
-directly gives applications explicit control over functions, sets and indices.
-JuMP uses MOI to communicate with solvers.
+Each project's own documentation is the authoritative reference for its features
+and supported problem classes.
 
-[ParametricOptInterface](https://jump.dev/ParametricOptInterface.jl/stable/)
-(POI) manages parameters in JuMP and MOI models. Its documentation shows how
-to change a parameter and solve again. Its supported expressions and handling
-of bounds should be checked for the package version in use.
+## Comparing the contracts
 
-ReactiveModel describes a fixed family of linear programs using callbacks or
-its `@model` DSL. Numerical formulas receive study data and an `isbits`
-parameter point. The DSL infers dependencies; explicit conditions can replace
-that inference. The package retains a solver workspace and sends numerical
-updates through its backend implementations.
+| Approach | Typical strengths | How parameter changes are expressed |
+| :--- | :--- | :--- |
+| **JuMP** (imperative updates) | Broadest model classes (LP to NLP/conic), dynamic row/column additions, callbacks, wide solver support | Build the model once, then call `set_normalized_rhs`, `set_normalized_coefficient`, `set_upper_bound` or `fix` in an update function |
+| **JuMP + POI** | Algebraic JuMP syntax with first-class parameter objects across MOI solvers | Declare parameters in the model and update parameter values before `optimize!` |
+| **Direct MOI / C API** | Explicit low-level control over indices, memory layout and solver-specific attributes | Manage column/row indices and modification calls directly |
+| **ReactiveModel** | Single formula definition for both assembly and diffing on fixed-topology LP/MILP families; `"dev"` and `"trim_safe"` (`juliac`) modes | Write bounds, equations and costs as functions of `(data, point)`; pass the next `point` to `solve(problem, point)` |
 
-These descriptions concern interfaces, not measured performance rankings.
-The linked project manuals are the primary references for their capabilities.
+### Illustrative side-by-side comparison
 
-## Choosing a contract
+When maintaining a persistent JuMP LP with imperative setters, initial
+construction and per-point updates are typically written as two coordinated
+functions—giving complete imperative freedom over what changes at each step:
 
-| Approach | How the application describes changes |
-| :--- | :--- |
-| JuMP model modifications | The application changes bounds, coefficients or constraint data through the modeling API. |
-| POI parameters | The application updates parameter values represented in the formulation. |
-| Direct MOI or solver API | The application manages model indices and modification calls. |
-| ReactiveModel | Formulas depend on study data and a point; the library evaluates affected components. |
+```julia
+# Persistent JuMP pattern: explicit build + explicit setter routine
+function build_dispatch(data)
+    model = Model(HiGHS.Optimizer)
+    @variable(model, 0.0 <= prod[g in 1:data.G] <= data.cap[g])
+    @constraint(model, bal, sum(prod[g] for g in 1:data.G) == data.demand[1])
+    @objective(model, Min, sum(data.cost[g] * prod[g] for g in 1:data.G))
+    return (; model, prod, bal)
+end
 
-All require a correct mapping from application inputs to the numerical problem.
-ReactiveModel's explicit predicates can omit dependencies if written incorrectly.
-Its [safe mode](../tutorials/business-functions.md) reevaluates all formulas,
-applies detected changes despite such predicates and reports misses. In the
-predicate-based path, inference does not inspect helper bodies or monitor
-external mutable state. Both modes retain the study-data and family-key contract.
-A direct solver interface also requires maintaining backend-specific code.
+function update_dispatch!(m, data, t, availability)
+    for g in 1:data.G
+        set_upper_bound(m.prod[g], data.cap[g] * availability)
+    end
+    set_normalized_rhs(m.bal, data.demand[t])
+    optimize!(m.model)
+end
+```
 
-## What the ReactiveModel DSL expresses
+When the problem is a fixed-family LP/MILP, ReactiveModel expresses both initial
+assembly and subsequent updates in one declaration:
 
-The [first tutorial](../tutorials/first-model.md) is a complete formulation and
-execution example. It uses ordinary-looking algebra inside a bounded DSL:
-`@model` does not accept arbitrary Julia programs. See the
-[grammar reference](../guide/dsl.md) for accepted expressions and rejected forms.
+```julia
+# ReactiveModel pattern: one formula serves initial assembly and incremental diffing
+@model Dispatch(data, point) begin
+    @variable prod[g in 1:data.G] in [0.0, data.cap[g] * point.availability]
+    @constraint bal sum(prod[g] for g in 1:data.G) == data.demand[point.t]
+    @objective Min sum(data.cost[g] * prod[g] for g in 1:data.G)
+end
+```
 
-The [functional API](../tutorials/first-model-functional.md) supplies the same
-numerical components through callbacks. This can help when constructing model
-families from application configuration. In both styles, changing dimensions
-or family keys requires a new definition and problem.
+Conversely, if your workflow requires nonlinear constraints, conic sets, lazy
+constraint callbacks, or adding/removing variables dynamically inside the solve
+loop, JuMP and MOI are designed directly for those capabilities, whereas
+ReactiveModel intentionally restricts its `@model` grammar (see
+[DSL grammar](../guide/dsl.md)).
 
-## Comparing implementations
+For a practical guide to converting an existing fixed-structure JuMP loop, see
+[translating a JuMP model to ReactiveModel](../guide/from-jump.md).
 
-Use the same mathematical problem and verify objectives and feasibility before
-comparing timings. Record both the formulation and the numerical model sent to
-the solver: alternative parameter representations can change row counts and
-presolve behavior. Update policies should be named explicitly, such as
-unconditional updates or updates guarded by dependency checks.
+## Fair empirical comparisons
 
-The repository benchmark implementations are specific implementations of these
-approaches. They do not represent all possible uses or optimizations of each
-library. See the [benchmark protocol](../benchmarks.md) for reproduction and
-[performance guide](performance.md) for interpretation.
+When benchmarking modeling approaches on a specific workload:
+
+1. Solve the exact same mathematical formulation and verify objective values and
+   primal feasibility before comparing runtimes.
+2. Keep the native solver and solver tolerances matched when isolating frontend
+   update overhead; report complete frontend + solver configurations when solvers
+   differ.
+3. State clearly which update policy is measured (for example, unconditional
+   setters vs block-guarded setters in JuMP, or `safe_mode=true` vs
+   `safe_mode=false` and `execution_mode = "dev"` vs `"trim_safe"` in
+   ReactiveModel).
+
+See [measuring repeated solves](performance.md) and the
+[benchmark method](../benchmarks.md) for the reproducible synthetic cascade
+protocols included in this repository.

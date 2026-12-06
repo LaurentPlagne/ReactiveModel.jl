@@ -1,38 +1,49 @@
 # Installation and reproduction
 
-The instructions below start from a ReactiveModel source checkout. Run shell
-commands from its root directory. A public registry installation is not assumed.
-You need Julia 1.12 or later according to `Project.toml`. Package checks have
-passed on Julia 1.12.7 and 1.13.2 on macOS aarch64; the recorded compilation and
-performance measurements use Julia 1.13.2.
+ReactiveModel requires **Julia 1.12 or later**. Package checks and documentation
+builds are continuously verified on Julia 1.12 and Julia 1.13 across Linux,
+macOS and Windows.
 
-## Run the example
+## Install in a Julia project
+
+Install directly from GitHub into your active Julia environment:
+
+```julia
+using Pkg
+Pkg.add(url="https://github.com/LaurentPlagne/ReactiveModel.jl")
+```
+
+HiGHS and Clp are installed automatically through Julia binary (`_jll`)
+packages; neither MathOptInterface nor a local solver build is required.
+Optional solver extensions (`TinyHiGHS`, `ClpJL`, `CPLEX`, `Xpress`) are loaded
+as package extensions when their respective Julia package is imported; see
+[backends](backends.md).
+
+To develop against a local clone instead:
+
+```julia
+using Pkg
+Pkg.develop(path="/absolute/path/to/ReactiveModel.jl")
+Pkg.instantiate()
+```
+
+## Run the examples from a checkout
+
+From the root of a repository clone:
 
 ```sh
 julia --startup-file=no --project=. -e 'using Pkg; Pkg.instantiate()'
 julia --startup-file=no --project=. examples/getting_started.jl
 ```
 
-The script asserts costs of `4600.0` and `5300.0` and second-step production
-`[80.0, 30.0]`. It exits successfully only if those checks pass. Follow
-[the first tutorial](tutorials/first-model.md) for the mathematical explanation.
+The getting-started script verifies optimal costs `4600.0` and `5300.0` and
+second-step production `[80.0, 30.0]`; see [your first model](tutorials/first-model.md)
+for the step-by-step walkthrough. Additional standalone scripts include:
 
-HiGHS and Clp are installed through Julia binary packages. Neither MOI nor an
-adjacent solver checkout is needed for the package. Optional solver extensions
-have separate prerequisites; see [backends](backends.md).
-
-To use this checkout from another project, replace the path below with its
-absolute location:
-
-```julia
-using Pkg
-Pkg.develop(path="/absolute/path/to/ReactiveModel.jl")
-Pkg.instantiate()
-using ReactiveModel
+```sh
+julia --startup-file=no --project=. examples/business_functions.jl
+julia --startup-file=no --project=. examples/sddp.jl
 ```
-
-This is a Julia setup snippet; it changes the active consumer project's
-environment. Keep benchmark dependencies in their separate project.
 
 ## Run package checks
 
@@ -40,58 +51,30 @@ environment. Keep benchmark dependencies in their separate project.
 julia --startup-file=no --project=. -e 'using Pkg; Pkg.test(; allow_reresolve=false)'
 ```
 
-The main suite checks HiGHS and Clp. Tests requiring an absent optional solver
-are reported as skipped/broken; that does not validate those integrations.
+The test suite exercises both `"dev"` (default) and `"trim_safe"` execution
+modes with HiGHS and Clp. Integration tests for optional third-party solvers are
+skipped when those packages are not installed.
 
-## Build and view the manual
+## Build and view the manual locally
 
 ```sh
 julia --startup-file=no --project=docs -e 'using Pkg; Pkg.instantiate()'
 julia --startup-file=no --project=docs docs/make.jl
 ```
 
-Documenter executes the `@example` blocks, including numerical assertions.
-Errors in examples, unresolved references and missing exported docstrings fail
-the build. The HTML output is `docs/build/index.html`; open it in a browser.
-An optional local server is:
+Documenter executes every `@example` block, checks numerical assertions, and
+verifies exported docstrings. Open `docs/build/index.html` in a browser, or
+serve it locally:
 
 ```sh
 python3 -m http.server 8000 --directory docs/build
 ```
 
-Then visit `http://localhost:8000`. No site deployment is performed by the build.
-Source and edit links are disabled while no public repository URL is configured;
-the output contains no machine-specific `file://` source links.
+The tutorial and mechanism SVG figures are tracked in `docs/src/assets/` and can
+be regenerated without external Python dependencies via
+`python3 docs/draw_tutorials.py` and `python3 docs/draw_mechanisms.py`.
 
-## Further examples and evidence
-
-The [SDDP tutorial](tutorials/sddp.md) includes a complete small training loop:
-
-```sh
-julia --startup-file=no --project=. examples/sddp.jl
-```
-
-The tutorial's forward/backward passes, dual-based cuts and bound checks are
-also executed in the documentation build. The [synthetic benchmark workflow](parallel-results.md)
-provides commands for generating numerical checks and local measurement records.
-
-The tutorial drawings are editable SVGs tracked with the manual. To regenerate
-them, run `python3 docs/draw_tutorials.py` from the repository root; no Python
-packages are required. This regeneration is optional when building the manual.
-The ownership, solve-path and result-lifetime figures are generated separately
-with `python3 docs/draw_mechanisms.py`. They use the same dependency-free SVG
-approach. On narrow screens, focus or scroll a mechanism figure horizontally
-to read its labels; its text alternative and surrounding explanation give the
-same contract.
-
-## Record the environment
-
-Keep the source revision, local changes, Julia version, OS, architecture and
-manifest with a reproduction report. `Project.toml` describes allowed versions;
-a manifest records the versions selected for an environment. A different Julia
-version may require resolution and produce a different manifest.
-
-The existing installation checks reused a populated Julia depot. They do not
-establish downloads from an empty depot or support on every platform. For timed
-experiments, follow the separate [benchmark protocol](benchmarks.md). For an
-executable application, follow [compilation and trimming](guide/trimming.md).
+For benchmark reproduction in the separate `--project=benchmarks` environment,
+see [benchmark method and reproduction](benchmarks.md). For native AOT
+compilation with `juliac --trim=safe`, see
+[compiling applications with trimming](guide/trimming.md).

@@ -32,32 +32,29 @@ solution = solve(problem, point)
 objective_value(solution)
 ```
 
-The short form `@model Name begin ... end` uses the names `data` and `param`.
-`Name()` and `Name(data)` also use the omitted default argument names.
-A signature accepts at most two distinct argument names, without type annotations.
-The generated factory takes study data: `definition = Name(data)`.
+The short form `@model Name begin ... end` uses the default argument names
+`data` and `param`. A signature accepts at most two distinct argument names,
+without type annotations. The generated factory takes study data (and an
+optional `mode` keyword): `definition = Name(data)`.
 
-A model body contains declarations and setup assignments. Setup can bind a name
-or destructure a tuple. Type annotations on setup bindings are unsupported. Bindings must be unique, use earlier
-bindings, and never shadow a model argument or decision variable. Setup aliases
-must describe data or parameters, rather than algebraic expressions containing
-decision variables. They are copied into the callbacks that need them, so helpers
-must be pure functions of their explicit inputs, or use private model memoization
-that is deterministic and transparent to the mathematical result. Helpers may be
-called again: setup does not guarantee one call globally. Invalidate memoized
-values when their mathematical inputs change, including study-data changes
-before `rebuild!`. Concurrent problems need independent mutable data and caches.
-Mutating arrays, redefining a
-binding, loops, conditional declarations, function definitions, nested macros,
-and standalone statements are unsupported inside the model body. Define helper
-functions outside the model.
+### Supported and unsupported constructs inside `@model`
 
-Variable names must be unique, as must constraint names. At most one objective
-is allowed; an omitted objective uses zero minimization. Family names and
-iterator names cannot shadow model arguments or setup bindings.
-`@external_variables x y` (also `@known_variables`) marks names supplied by another
-definition for composition; these names must actually exist in the merged
-problem. It does not create variables.
+| Category | Supported inside `@model` | Unsupported (define outside or use indexed filters) |
+| :--- | :--- | :--- |
+| **Declarations** | `@variable`, `@constraint`, `@objective` (at most one), `@external_variables` | `for` / `while` loops, `if` blocks around declarations, local `function` definitions, nested custom macros |
+| **Setup aliases** | `alias = expr` and tuple destructuring `a, b = expr` using `data`, `point`, and earlier aliases | Type annotations (`a::Float64 = ...`), reassignments, array mutations, or aliases referencing decision variables |
+| **Helper calls** | Pure functions `f(data, point, ...)` defined outside `@model` | Impure functions reading mutable global state |
+| **Name rules** | Unique variable names, unique constraint names, distinct iterator names | Shadowing `data`, `point`, setup aliases or variable names |
+
+Setup aliases are copied into only the generated callbacks that reference them.
+Because callbacks may be evaluated more than once, any private memoization used
+by an external helper must be deterministic, invalidated before [`rebuild!`](@ref),
+and isolated per workspace during concurrent solves.
+
+If `@objective` is omitted, the model defaults to zero minimization.
+`@external_variables x y` (or `@known_variables`) declares variable names
+supplied by another definition when composing models with `merge` or
+[`compose_objectives`](@ref); it does not allocate columns by itself.
 
 ## Families and bounds
 
@@ -182,14 +179,8 @@ caches as well; closures capturing shared mutable state remain shared.
 ## Reactivity and validation
 
 See [Choosing a reactivity condition](concepts.md#Choosing-a-reactivity-condition)
-for explicit fields and predicates. Inference follows the setup aliases used by
-each formula and keeps matrix coefficients separate from the normalized RHS.
-It cannot detect a helper reading global state. Explicit conditions replace
-inference and must cover all dependencies of the numeric component.
-
-`test/test_dsl_grammar.jl` checks the accepted forms numerically with HiGHS and
-Clp, compares incremental updates with fresh problems, and checks rejection of
-unsupported declarations. The common tests/JET/trimming workload also exercises
-filtered dependent families, nested sums and names that might otherwise capture
-compiler temporaries. This validation covers the stated grammar and supported
-contracts, rather than arbitrary Julia metaprograms.
+for explicit fields and predicates. Dependency inference follows setup aliases
+transitively and tracks matrix coefficients separately from the normalized RHS.
+Explicit conditions replace inference for their component and must cover all of
+its dependencies; run with `safe_mode=true` during development (and when
+[translating from JuMP](from-jump.md)) to verify them automatically.

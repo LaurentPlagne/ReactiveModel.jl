@@ -35,19 +35,25 @@ together in one definition.
   solves and static `juliac --trim=safe` compilation (validated with HiGHS at
   runtime-selected sizes).
 
-## Try it from a checkout
+## Install and try it
 
-Julia 1.12 or later is required by the package. See the backend and compilation
-guides for validation scope. From the repository root:
+Julia 1.12 or later is required. Install directly from GitHub into a Julia
+project:
+
+```julia
+using Pkg
+Pkg.add(url="https://github.com/LaurentPlagne/ReactiveModel.jl")
+```
+
+Or run the getting-started script directly from a repository checkout:
 
 ```sh
 julia --startup-file=no --project=. -e 'using Pkg; Pkg.instantiate()'
 julia --startup-file=no --project=. examples/getting_started.jl
 ```
 
-The example below is also available in `examples/getting_started.jl`.
-HiGHS and Clp are installed with the package; no adjacent solver checkout is
-needed.
+HiGHS and Clp are installed automatically via binary JLL packages; no external
+solver checkout is needed.
 
 ```julia
 using ReactiveModel
@@ -92,21 +98,21 @@ dependency can be removed. The constructor default is `safe_mode=false`.
   you need to retain. A failed solve or rebuild invalidates earlier results.
 - Use an independent `LinearProblem` for each concurrent task.
 
-## Execution modes
+## Execution and safety modes
 
-ReactiveModel supports two compile-time execution modes configured through
-`Preferences.jl` while enforcing the exact same mathematical, `isbits` parameter
-and concrete-key contracts:
+`execution_mode` (compile-time dispatch via `Preferences.jl`) and `safe_mode`
+(runtime predicate verification on `LinearProblem`) are independent settings:
 
-- **`"dev"` (default):** uses homogeneous block storage and direct Julia dispatch
-  so model edits, `Revise`, stacktraces and debuggers stay fast and readable.
-- **`"trim_safe"`:** retains concrete family specialization, bounded tuple plans
-  and a static `@cfunction` boundary for zero-allocation warm loops and
-  `juliac --trim=safe` AOT binaries.
+| Workflow stage | `execution_mode` | `safe_mode` | Purpose |
+| :--- | :--- | :--- | :--- |
+| **Daily development & debugging** | `"dev"` *(default)* | `true` | Fast compilation & `Revise` updates, clean stacktraces, and automatic verification of every `update_when` condition |
+| **Standard runs & tests** | `"dev"` *(default)* | `false` *(default)* | Fast compilation with selective predicate-based updates |
+| **High-frequency loops & AOT binaries** | `"trim_safe"` | `false` | Concrete family specialization, zero-allocation warm updates and static `juliac --trim=safe` reachability |
 
-To switch a project (or dedicated AOT build directory) to `"trim_safe"`, call
-`set_execution_mode!(:trim_safe)` and restart Julia, or add a
-`LocalPreferences.toml` file:
+Both `execution_mode` settings enforce the exact same mathematical, `isbits`
+parameter and concrete-key contracts. To switch a project (or a dedicated AOT
+build directory) to `"trim_safe"`, call `set_execution_mode!(:trim_safe)` and
+restart Julia, or add a `LocalPreferences.toml` file:
 
 ```toml
 [ReactiveModel]
@@ -119,15 +125,23 @@ accept `mode=:dev` or `mode=:trim_safe` inside a `"dev"` session. See
 
 ## Scope and related tools
 
-The primary target is continuous LPs. HiGHS also supports integer and binary
-variables through `domain=:integer` and `domain=:binary`. Backend capabilities
-and validation limits are described in the [backend guide](docs/src/backends.md).
-The HiGHS backend uses `HiGHS_jll` directly, without HiGHS.jl or MathOptInterface.
+The primary target is continuous LPs with fixed variable and constraint
+families. HiGHS also supports integer and binary variables through
+`domain=:integer` and `domain=:binary`. Backend capabilities are summarized in
+the [backend guide](docs/src/backends.md). The HiGHS backend calls `HiGHS_jll`
+directly.
 
-JuMP, MathOptInterface and ParametricOptInterface provide other ways to formulate
-and update optimization models. ReactiveModel explores a narrower contract for
-repeated solves. See [modeling approaches](docs/src/why/ergonomics.md) for their
-roles and references.
+[JuMP](https://jump.dev/JuMP.jl/stable/),
+[MathOptInterface](https://jump.dev/MathOptInterface.jl/stable/) (MOI) and
+[ParametricOptInterface](https://jump.dev/ParametricOptInterface.jl/stable/)
+(POI) form Julia's mature, general-purpose mathematical optimization ecosystem,
+covering broad problem classes (LP, MILP, conic and nonlinear), dynamic
+structural modifications and a wide range of solvers. ReactiveModel explores a
+narrower, specialized contract where fixed-structure LP/MILP formulas of
+`(data, point)` drive both initial construction and incremental updates. See
+[modeling approaches](docs/src/why/ergonomics.md) for an overview and
+[translating a JuMP model](docs/src/guide/from-jump.md) for a step-by-step
+migration guide.
 
 Performance depends on the model, update pattern, solver and requested results.
 The [serial/parallel protocol](docs/src/parallel-results.md) describes comparisons
@@ -152,15 +166,16 @@ The [online manual](https://laurentplagne.github.io/ReactiveModel.jl/) is built 
 published from `main` after the CI tests and executable documentation pass.
 Its [Markdown sources](docs/src/index.md) are also available in this repository.
 
-Start with [installation](docs/src/installation.md) and the
-[first model](docs/src/tutorials/first-model.md). The manual also covers the
-[functional API](docs/src/tutorials/first-model-functional.md),
-[business functions and checked updates](docs/src/tutorials/business-functions.md),
+Start with [installation](docs/src/installation.md) and
+[your first model](docs/src/tutorials/first-model.md). The manual then covers
+[business functions and safe updates](docs/src/tutorials/business-functions.md),
 [indexed families](docs/src/tutorials/indexed-families.md),
 [a reservoir stage problem](docs/src/tutorials/bellman-recursion.md),
 [a small SDDP training loop](docs/src/tutorials/sddp.md),
+[function-based construction](docs/src/tutorials/first-model-functional.md),
+[translating from JuMP](docs/src/guide/from-jump.md),
 [data and dependencies](docs/src/guide/concepts.md), and
-[result lifetime and errors](docs/src/guide/solve-cycle.md).
+[results and the solve cycle](docs/src/guide/solve-cycle.md).
 
 From the repository root:
 

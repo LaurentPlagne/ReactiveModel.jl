@@ -1,58 +1,46 @@
 # Compilation diagnostic protocol
 
-The supplied diagnostics separate model definition, construction, first use
-and warmed execution. They use generated algebraic LPs and ordinary numerical
-helpers. The [design guide](guide/design.md) explains the typed schemas,
-execution boundaries and runtime key spaces being examined.
+`benchmarks/compilation_scaling.jl` separates model definition, problem
+construction, first solve/update and warmed execution as a function of the
+number of distinct mathematical families `N` and runtime keys per family `K`.
+The [design guide](guide/design.md) explains the internal representations
+involved.
 
-## Family count and key count
+## Effect of `execution_mode` (`"dev"` vs `"trim_safe"`)
 
-`benchmarks/compilation_scaling.jl` creates N variable families and N constraint
-families with K keys per family: N×K columns and N×K rows. Its objective contains
-an indexed term for each variable family. Changing N changes the generated
-client syntax and distinct rules; changing K changes runtime dimensions within
-the same family structure.
-
-Run each configuration in a fresh Julia process. The script records package
-loading, DSL definition, construction, first solve, first update, first result
-and collection materialization separately. A warmed sweep changes RHS values
-and checks objectives and Julia allocations. Dependency caches may already be
-populated; state their condition when reporting a run.
-
-From the repository root, after instantiating the package environment:
+`ReactiveModel` defaults to `execution_mode = "dev"`, which uses homogeneous
+block vectors and direct Julia dispatch so `ProblemDefinition` and workspace
+types stay independent of `N`. To measure the static tuple-plan specialization
+required for `juliac --trim=safe` (and its zero-allocation warm sweep), set
+`execution_mode = "trim_safe"` in `LocalPreferences.toml` before running the
+script (note that `benchmarks/compilation_scaling.jl` asserts `warm_bytes == 0`,
+which specifically tests the `"trim_safe"` specialized path):
 
 ```sh
 rm_compile=$(mktemp -d)
+# With [ReactiveModel] execution_mode = "trim_safe" in LocalPreferences.toml:
 julia --startup-file=no --project=. benchmarks/compilation_scaling.jl "$rm_compile/families-4.toml" 4 1
 julia --startup-file=no --project=. benchmarks/compilation_scaling.jl "$rm_compile/families-32.toml" 32 1
 julia --startup-file=no --project=. benchmarks/compilation_scaling.jl "$rm_compile/keys-128.toml" 4 128
 ```
 
-Repeat configurations into distinct output files. For revision comparisons,
-use separate frozen checkouts with matching Julia and dependency versions,
-identical diagnostic scripts and alternating execution order. Run processes
-sequentially and record competing machine load. A single sample cannot
-characterize compilation variability.
+Run each configuration in a fresh Julia process so JIT compilation is captured
+cleanly inside each phase's timer. Increasing `K` changes runtime loop lengths
+within a fixed family; in `"trim_safe"` mode, increasing `N` adds distinct
+`VariableTag` and `ConstraintTag` rules.
 
 ## Type spelling and diagnostics
 
-The script records complete problem, workspace, solution and client type
-spellings after timing, with compact formatting disabled. Text length describes
-a diagnostic representation, not compiler memory or type identity. Compact
-printing does not change the compiler's types.
+After all timings complete, the script records full problem, workspace and
+solution type spellings with compact formatting disabled (`ReactiveModel.full_type_string(problem)`
+or `IOContext(..., :reactivemodel_full_types => true)`). See
+[readable client diagnostics](guide/design.md#Readable-client-diagnostics) for
+details.
 
-Use `ReactiveModel.full_type_string(problem)` or the
-`:reactivemodel_full_types => true` IOContext flag for complete inspection.
-The [design guide](guide/design.md#Readable-client-diagnostics) explains the
-display policy. Distinct formulas still need compilation even when their
-public problem and result types match.
+## Numerical reductions in business helpers
 
-## Numerical reductions
-
-`benchmarks/reduction_compilation.jl` compares a `sum` generator and an explicit
-loop computing the same thresholded weighted sum. Inputs are a `Vector{Float64}`
-and a fixed named-tuple point type. Each helper is first invoked through
-`invokelatest` so its compilation occurs inside the first-call timer.
+`benchmarks/reduction_compilation.jl` compares a generator `sum` against an
+explicit loop for a scalar helper over `Vector{Float64}`:
 
 ```sh
 rm_reduction=$(mktemp -d)
@@ -60,19 +48,8 @@ julia --startup-file=no --project=. benchmarks/reduction_compilation.jl "$rm_red
 julia --startup-file=no --project=. benchmarks/reduction_compilation.jl "$rm_reduction/loop.toml" loop 4096
 ```
 
-The scripts check numerical agreement and record first-call and warmed costs
-separately. Vary vector length and repeat fresh processes to distinguish effects
-of runtime dimensions from new callable or input types. Results for one helper
-do not justify replacing every reduction with a loop. Ordinary numerical
-reductions and DSL sums involving decision variables follow different paths.
-
-## Reporting scope
-
-Retain raw TOML, the source and manifest used, Julia version, machine details,
-thread count and cache conditions. State which operation reaches compilation
-inside its timer. Package loading, first model construction, result extraction
-and warmed updates are different workloads; Julia allocation counts exclude
-native solver memory.
-
-These diagnostics explore first use and specialization. For repeated solves
-and parallel throughput, use the [serial/parallel protocol](parallel-results.md).
+Each helper is first called via `invokelatest` to measure cold compilation
+separately from warmed execution. Note that scalar Julia reductions in helper
+functions follow standard Julia compilation, whereas sums of decision variables
+inside `@model` are lowered to coefficient-emission loops. See
+[benchmark method](benchmarks.md) for reporting conventions.

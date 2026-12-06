@@ -105,9 +105,10 @@ end
 values
 ```
 
-The table stores numerical values, rather than references to a reused live
-solution. The fresh-problem comparison checks incremental consistency for this
-small grid; it is not a mathematical certificate for arbitrary inputs.
+The table stores copied `Float64` values rather than references to the live
+`Solution`. Comparing each updated solve with a freshly constructed problem is a
+convenient consistency check when developing a stage formulation (alongside
+`safe_mode=true`; see [business functions](business-functions.md)).
 
 ## Inspect a sensitivity
 
@@ -157,13 +158,13 @@ parallel_values = parallel_table(shared, scenarios, stock_grid)
 parallel_values
 ```
 
-ThreadTeams is a documentation/benchmark dependency, not a ReactiveModel runtime
-dependency. To run this optional section from a checkout, instantiate `--project=docs`
-and start Julia with `julia -t 2 --project=docs`. The same code checks the result
-with one Julia thread. This example demonstrates workspace ownership, not a
-measured speedup. The [benchmark campaign](../parallel-results.md) records the
-ThreadTeams version, spin policy, chunk count and measured dispatch allocations.
-Avoid oversubscribing solver threads when choosing an application worker count.
+`ThreadTeams` is a documentation and benchmark dependency rather than a
+ReactiveModel runtime dependency. To run this parallel section interactively from
+a checkout, instantiate `--project=docs` and start Julia with
+`julia -t 2 --project=docs` (it also runs cleanly on a single thread). Avoid
+oversubscribing internal solver threads when sizing worker pools; see the
+[parallel benchmark protocol](../parallel-results.md) for throughput measurement
+settings.
 
 If cut coefficients change, stop concurrent work and rebuild every affected
 problem. Adding cuts changes family keys and requires new definitions. See

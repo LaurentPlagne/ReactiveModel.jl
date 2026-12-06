@@ -106,7 +106,8 @@ deliberately incomplete model:
 using Markdown, ReactiveModel
 source=read(joinpath(pkgdir(ReactiveModel),"examples","business_functions.jl"),String)
 fragment=split(split(source,"@model IncompleteCapacity";limit=2)[2],"\nstudy_data()";limit=2)[1]
-Markdown.parse("```julia\n@model IncompleteCapacity"*fragment*"\n```")
+demo=split(split(source,"function demonstrate_missed_update";limit=2)[2],"\nend\n\nif abspath";limit=2)[1]
+Markdown.parse("```julia\n@model IncompleteCapacity"*fragment*"\n\nfunction demonstrate_missed_update"*demo*"\n```")
 ```
 
 ```@example business_functions
@@ -119,30 +120,23 @@ bounds_check
 ```
 
 Temperature rises from 20 to 35, availability stays at 1, and capacity falls
-from 30 to 27. Safe mode applies the correct bound despite the incomplete
-condition. The report records the missed update. The mode does not rewrite
-conditions or silently claim that they are now valid.
+from 30 to 27. Safe mode applies the updated bound despite the incomplete
+condition and records `missed = 1` in the report so the condition can be fixed.
 
 ## Choose the execution policy
 
-Keep safe mode if the extra formula evaluation is acceptable. After reviewing
-conditions and testing representative points, a separate predicate-based
-workspace can be created with `similar(result.problem; safe_mode=false)`.
-It shares study data but owns its solver, results and report. Safe mode is
-inherited by `similar` unless explicitly changed. Use
-`reset_update_report!(problem)` to begin collecting a fresh set of observations.
+Keep `safe_mode=true` whenever exhaustive formula evaluation is inexpensive
+relative to solving. Once conditions are validated (`missed == 0` on
+representative points), create a selective workspace with
+`similar(result.problem; safe_mode=false)`—sharing study data while owning
+independent solver state and results. Use `reset_update_report!(problem)` to
+start a fresh observation window.
 
-The constructor default remains `safe_mode=false` for existing applications.
-The recorded benchmark campaigns used this predicate-based path. Safe mode
-does extra evaluation and reporting; those timings and zero-allocation
-observations do not describe its cost.
-
-Safe mode ensures that change conditions cannot suppress numerical reevaluation
-or forwarding of detected changes. It does not check the correctness of the
-business functions, family topology, concurrent mutations or native solver
-implementation. Call `rebuild!` after study-data mutations and create a new
-definition when family keys or dimensions change. See
-[data and dependencies](../guide/concepts.md).
+For repeated-solve benchmarks, zero-allocation inner loops or `juliac --trim=safe`
+binaries, combine `safe_mode=false` with `execution_mode = "trim_safe"` (see
+[data and dependencies](../guide/concepts.md) and
+[compilation and trimming](../guide/trimming.md)). Call `rebuild!` after any
+study-data mutation and create a new definition if family keys change.
 
 From the repository root:
 

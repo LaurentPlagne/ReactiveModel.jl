@@ -1,22 +1,26 @@
-# Diagnosing adapter and scheduler costs
+# Adapter and scheduler diagnostics
 
-The [synthetic benchmark workflow](parallel-results.md) includes an explicit
-JuMP/Clp inner-cache reset alongside ordinary updates. Both paths can be checked
-and timed on the same generated points, making the adapter choice explicit.
+When comparing repeated LP solves across solver wrappers, differences in how an
+adapter manages its internal cache can outweigh differences in modeling syntax.
 
-The reset detaches the inner MOI cache before setters. It still reloads the
-complete native LP during optimization. Access to the nested cache is specific
-to the adapter layout used by the script; it is not a general JuMP API recommendation.
-See the [comparison source](benchmarks-jump.md).
+In the [synthetic cascade benchmark](parallel-results.md), `Clp.jl` (via MOI)
+reloads the native Clp problem after in-place modifications rather than calling
+incremental C setters; see [the JuMP comparison code](benchmarks-jump.md) for
+details. Two standalone diagnostic scripts in `benchmarks/` isolate adapter
+cache behavior and thread-pool scheduling on the same generated inputs:
 
-For a new investigation, `benchmarks/diagnose_clp_cache.jl OUTPUT 11` compares
-ordinary updates, inner reset and outer reset on the independent inputs. It
-retains raw samples, numerical checks and qualitative profiles outside timing.
-`benchmarks/diagnose_parallel_clp.jl OUTPUT 11` compares scheduler configurations
-within one process. Run them with the benchmark project, eight Julia threads
-for the scheduler probe, and separate new/empty output directories.
+- **Clp cache diagnostic**:
+  ```sh
+  julia --startup-file=no --project=benchmarks benchmarks/diagnose_clp_cache.jl "$out_cache" 11
+  ```
+  Compares standard JuMP/Clp updates against explicit inner/outer MOI cache
+  resets (a diagnostic probe specific to that adapter's internal layout rather
+  than a general JuMP recommendation).
+- **Parallel scheduler diagnostic**:
+  ```sh
+  julia --startup-file=no --project=benchmarks -t 8 benchmarks/diagnose_parallel_clp.jl "$out_sched" 11
+  ```
+  Compares multi-thread chunk scheduling configurations within a single process.
 
-These probes produce new experiments. They do not validate a general statement
-that one scheduler is faster, or that GC explains a difference. Keep thread
-counts, spin policy, workload, solver history, environment and external load
-under control; distinguish placement observations from a causal explanation.
+See [benchmark method and reproduction](benchmarks.md) for environment setup and
+reporting guidelines.

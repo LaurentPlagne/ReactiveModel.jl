@@ -64,20 +64,16 @@ intervals. Parallel wall time divided by total LP count measures throughput,
 not individual solve latency.
 
 Allocation probes separate the warmed point-loop kernel from the complete team
-traversal. Julia heap counts exclude native solver memory. GC observations are
-process-wide and do not identify the cause of a timing difference. These RM
-paths use `safe_mode=false`; safe checking and application callbacks need their
-own measurements.
+traversal; Julia heap counts exclude native solver memory. The harness runs RM
+with `safe_mode=false`. Note that `ReactiveModel` defaults to
+`execution_mode = "dev"`: to measure the specialized zero-allocation RM path,
+set `execution_mode = "trim_safe"` in `benchmarks/LocalPreferences.toml` and
+record which mode was used.
 
 ## Record and interpret a run
 
-Keep the raw output with the source revision, local changes, package manifest,
-backend options, input parameters, machine and thread configuration. Compare
-implementations on matching point sequences and numerical checks before drawing
-conclusions about runtime or scaling. The [measurement guide](why/performance.md)
-explains how to choose an application comparison.
-
-This workload keeps cuts and family keys fixed. Rebuilds, cut insertion and the
-cost of a complete dynamic-programming or SDDP algorithm require separate
-experiments. See the [benchmark method](benchmarks.md) for consistency checks
-and the [compilation protocol](compilation-results.md) for first-use costs.
+See [benchmark method and reproduction](benchmarks.md) for the complete
+reporting checklist and [measuring repeated solves](why/performance.md) for
+application-level decision criteria. This synthetic cascade workload keeps cuts
+and family keys fixed; cut insertion and `rebuild!` costs in dynamic-programming
+or SDDP training loops should be measured separately.

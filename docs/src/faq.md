@@ -70,11 +70,23 @@ Yes, with HiGHS: `@variable x in [0, 1] domain=:binary` or
 Clp and TinyHiGHS reject these domains. LP row duals are unavailable for MILP
 solutions. See [the domain example](guide/trimming.md#Integer-and-binary-variables).
 
+## How do I translate an existing JuMP model?
+
+See [translating a JuMP model to ReactiveModel](guide/from-jump.md) for a
+construct-by-construct mapping, a side-by-side persistent JuMP vs `@model`
+example, and how to split study arrays (`ConstData`) from per-solve `isbits`
+points (`Parameters`).
+
 ## Is every warm solve allocation-free?
 
-No. Allocation depends on callbacks, numerical updates, backend, Julia version
-and result extraction. Native solver allocations are outside Julia's allocation
-measurements. See [performance measurement](why/performance.md).
+Not in the default `"dev"` execution mode, which prioritizes fast interactive
+compilation and `Revise` responsiveness using homogeneous block containers.
+When `execution_mode = "trim_safe"` is enabled (via `Preferences.jl` or
+`mode=:trim_safe`) with `safe_mode=false`, warm scalar/bound/RHS/cost updates
+avoid Julia heap allocations unless user callbacks, sparse matrix row changes or
+materialized result collections allocate. Native C solver memory is tracked
+outside Julia's GC counters. See [measuring repeated solves](why/performance.md)
+and [compiling with trimming](guide/trimming.md).
 
 ## What is `@coeff`?
 

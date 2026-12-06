@@ -162,16 +162,13 @@ A sample mean from simulation is not a deterministic upper bound: use a suitable
 statistical evaluation and stopping rule. The tiny tree here deliberately avoids
 that uncertainty so the tutorial's answer can be checked.
 
-## Does this establish an SDDP performance advantage?
+## Scope and extensions
 
-It demonstrates the mechanics and their RM integration: repeated RHS updates,
-dual queries, cut storage and rebuilds. It does not measure a production SDDP
-implementation or establish an advantage over SDDP.jl. That comparison would
-need matched training logic, sampling, cut management, stopping rules and
-end-to-end costs.
-
-The [measured LP benchmarks](../parallel-results.md) quantify repeated solves
-with cuts held fixed. For training, measure cut insertion/rebuilds separately
-from state/noise evaluations, then include both in total time. This teaching
-implementation has no cut selection, risk measures, integer states or parallel
-training. Those are additional algorithmic requirements, not frontend timing details.
+This tutorial illustrates how ReactiveModel's primitives—repeated RHS updates,
+row dual queries, preallocated cut tables and `rebuild!`—fit together inside a
+minimal risk-neutral SDDP loop. Production multistage stochastic optimization
+typically adds cut selection, risk measures, stopping statistics and parallel
+forward passes; see [SDDP.jl](https://sddp.dev/stable/) for a full-featured
+implementation in Julia. When profiling an SDDP loop built on ReactiveModel,
+measure state/noise solves (fixed cuts) separately from `rebuild!` passes after
+cut insertion.

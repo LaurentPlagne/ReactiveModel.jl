@@ -56,9 +56,10 @@ problem = LinearProblem(ConstData(NetworkFlow(data), data), (t=1,))
 nothing # hide
 ```
 
-Dependencies are inferred: bounds, RHS values and costs depend on `t`; the
-matrix coefficients depend only on the fixed network. This avoids reevaluating
-the matrix formulas. It does not guarantee that the solver never refactorizes.
+Dependencies are inferred automatically: bounds, RHS values and costs depend on
+`t`, whereas matrix coefficients depend only on the fixed network topology and
+are not reevaluated between steps. (Pass `safe_mode=true` to `LinearProblem`
+while developing new formulations to verify inferred or explicit conditions.)
 
 ## Check costs, bounds and conservation
 

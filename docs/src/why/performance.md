@@ -53,41 +53,27 @@ The HiGHS backend uses a direct C interface. This design choice alone does not
 establish a speed advantage. A timing of a native solver call includes work
 inside the solver; it cannot be interpreted as a general cost of `ccall`.
 
-## Memory measurements
+## Memory and execution modes
 
-The benchmark's RM paths use `safe_mode=false`, the predicate-based execution
-path. Safe mode reevaluates every component and collects diagnostics; its cost
-must be measured separately. Start with the [safe workflow](../tutorials/business-functions.md)
-to validate an application before refining update conditions for performance.
+Benchmark paths typically use `safe_mode=false` (selective predicate updates)
+after the model has been validated with `safe_mode=true` (see the
+[safe-updates tutorial](../tutorials/business-functions.md)). In addition,
+distinguish the two compile-time execution modes:
 
-Julia allocation measurements count Julia heap allocations. They exclude native
-solver allocations. Callbacks, changed matrix rows and result collections can
-allocate; measure them on the required application path after warmup.
+- `execution_mode = "dev"` (default): minimizes compilation latency using
+  homogeneous containers, at the cost of small per-solve dispatch allocations.
+- `execution_mode = "trim_safe"`: specializes family plans statically, avoiding
+  Julia heap allocations on warm bound/RHS/cost updates.
 
-Record allocations on the same path as the runtime measurement, after warmup,
-and report the Julia and dependency versions. An allocation count or absence of
-observed GC does not by itself explain a runtime difference or parallel scaling.
-Causal explanations require additional controlled experiments or profiling.
+Julia `@allocated` counters measure Julia heap allocations only and exclude
+native C solver allocations. Changed sparse matrix rows, user helper allocations
+and materialized result collections can still allocate in both modes; measure
+them on your application's actual query path after warmup.
 
 ## Comparing frontends and solvers
 
-Hold the solver and options fixed when studying frontend behavior. When changing
-the solver as well, describe the comparison as a complete frontend/solver
-configuration. Record numerical row/column counts because equivalent formulations
-can reach the solver in different forms.
-
-Check objective agreement and feasibility first. Different optimal primal or
-dual solutions can be valid for a degenerate LP. A speed comparison is not a
-substitute for numerical validation, and a few synthetic examples do not rank
-solver reliability across applications.
-
-## Reproduce and report
-
-The [benchmark protocol](../benchmarks.md) gives the short campaign command,
-validation thresholds, timing exclusions and output format. It is an installation
-and numerical consistency baseline. A larger performance study should state its
-question, problem sizes, sampling method and repetition count, and retain raw
-samples and source versions.
-
-Keep each run's raw records with its source and environment. Conclusions apply
-to the tested workload and configuration.
+Hold the native solver and solver options fixed when isolating modeling-layer
+update overhead; when the solver also differs, report the full frontend + solver
+pair. Always verify objective agreement and primal feasibility first (distinct
+primal or dual vectors can be optimal on degenerate LPs). See the
+[benchmark method](../benchmarks.md) for scripts and reproduction steps.

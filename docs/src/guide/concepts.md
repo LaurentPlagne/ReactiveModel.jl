@@ -68,6 +68,21 @@ mutate the data, then rebuild every problem before resuming. A generation field
 in the point does not replace this requirement. To change family sizes, keys,
 ranges, filters or domains, create a new definition and problem.
 
+## Execution and safety modes
+
+ReactiveModel separates **compile-time execution specialization**
+([`execution_mode`](@ref), configured via `Preferences.jl` or `mode=`) from
+**runtime condition checking** (`safe_mode` on [`LinearProblem`](@ref)):
+
+| Stage | `execution_mode` | `safe_mode` | Behavior |
+| :--- | :--- | :--- | :--- |
+| **Model development & audit** | `"dev"` *(default)* | `true` | Fast compilation and `Revise` updates; reevaluates all formulas on every solve to catch missed `update_when` dependencies |
+| **Standard runs & tests** | `"dev"` *(default)* | `false` *(default)* | Fast compilation; skips unchanged components using the point snapshot and `update_when` predicates |
+| **Hot loops & `juliac` AOT** | `"trim_safe"` | `false` | Concrete per-family specialization and static `@cfunction` boundary; zero Julia allocations on warm scalar/RHS/bound updates |
+
+Both `"dev"` and `"trim_safe"` enforce the exact same `isbits` parameter,
+concrete-key and study-data contracts.
+
 ## Inferred dependencies
 
 Start application development with `LinearProblem(...; safe_mode=true)`.

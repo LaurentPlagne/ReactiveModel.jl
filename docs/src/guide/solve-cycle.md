@@ -124,23 +124,16 @@ recovered = solve(problem, (rhs=3.0,))
 @assert isapprox(saved_variables.x[0], 2.0)
 ```
 
-For a nonoptimal solver outcome, the numerical model is retained at the failed
-point; subsequent points update from that state. Basis reuse is backend-specific.
-An exception during an update or backend call can leave numerical state unknown;
-that path invalidates results and forces reconstruction on the next attempt.
-The same policy applies when a callback or backend initialization interrupts
-`rebuild!`: correct the cause, then the next solve assembles the model again
-from the current study data and requested point. A rejected incompatible
-definition, detected before reconstruction begins, leaves the prior model
-and solution usable.
+## Recovery policy summary
 
 | Event | Numerical model for the next call | Previous live result |
 | :--- | :--- | :--- |
-| Nonoptimal solver outcome | Retained at the failed point | Invalid until successful solve |
-| Exception during assembly, update or backend call | Reconstructed before the next attempt | Invalid until successful solve |
-| Incompatible definition rejected before assembly | Prior model retained | Prior result remains usable |
+| Nonoptimal solver outcome (`SolveError`) | Retained at the failed point; next point diffs against it (basis reuse is solver-specific) | Invalid until a successful solve |
+| Exception during assembly, `rebuild!`, update or backend call | Marked unbuilt and reconstructed from current `ConstData` on the next solve | Invalid until a successful solve |
+| Incompatible definition rejected before `rebuild!` begins | Prior model retained intact | Prior result remains usable |
 
-Already materialized snapshots keep their values in all three cases.
+Previously materialized snapshot collections (`solution.variables`,
+`solution.constraints`) keep their copied values in all three cases.
 
 ## Duals and activities
 
