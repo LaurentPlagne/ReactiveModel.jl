@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 860 360">
-  <title id="title">Act 1 — Incremental HiGHS (Large 390×236, 288 LPs): ergonomics vs speed</title>
-  <desc id="desc">Horizontal bar chart comparing median microseconds per LP across 1 thread and 8 threads on Large (390×236, 288 LPs) with the same HiGHS_jll binary: JuMP named unconditional (991 µs 1T, 145 µs 8T, 16.4 MiB), JuMP named block-guarded (643 µs 1T, 97 µs 8T, 3.9 MiB), JuMP flat buffers (562 µs 1T, 86 µs 8T, 1.9 MiB), and ReactiveModel trim_safe (529 µs 1T, 83 µs 8T, 0 B).</desc>
+  <title id="title">Act 1 — Incremental MOI solver (HiGHS): 3-Reservoir Hydro-Thermal SDP (3,360 LPs)</title>
+  <desc id="desc">Horizontal bar chart comparing complete 3-reservoir hydro-thermal SDP wall time (3,360 LPs) across 1 thread and 8 threads on HiGHS_jll: Stage 1 JuMP idiomatic (2.52 s 1T, 380 ms 8T, 98.7 MiB), Stage 2 JuMP block-guarded (1.76 s 1T, 280 ms 8T, 15.2 MiB), Stage 3 JuMP flat direct_model (1.72 s 1T, 274 ms 8T, 11.6 MiB), and ReactiveModel trim_safe (1.59 s 1T, 255 ms 8T, 93 KiB).</desc>
   <style>
     .font { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    .title { font-size: 16.5px; font-weight: 700; fill: #0f172a; }
+    .title { font-size: 16px; font-weight: 700; fill: #0f172a; }
     .subtitle { font-size: 11.5px; fill: #475569; }
     .colhead { font-size: 11.5px; font-weight: 600; fill: #334155; }
-    .label { font-size: 12px; fill: #1e293b; }
-    .label-rm { font-size: 12px; font-weight: 600; fill: #065f46; }
+    .label { font-size: 11.5px; fill: #1e293b; }
+    .label-rm { font-size: 11.5px; font-weight: 600; fill: #065f46; }
     .val { font-size: 12px; font-weight: 600; fill: #0f172a; }
     .val-rm { font-size: 12px; font-weight: 700; fill: #065f46; }
     .tick { font-size: 10px; fill: #64748b; }
@@ -21,81 +21,82 @@
   <rect x="1" y="1" width="858" height="358" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
 
   <!-- Header -->
-  <text x="24" y="30" class="font title">Act 1 — Incremental HiGHS (Large 390×236, 288 LPs): ergonomics vs speed</text>
-  <text x="24" y="49" class="font subtitle">Median µs / LP (lower is better) · Apple M1 Max · Julia 1.13.2 · same HiGHS_jll binary</text>
+  <text x="24" y="30" class="font title">Act 1 — Incremental MOI solver (HiGHS): 3-Reservoir Hydro-Thermal SDP (3,360 LPs)</text>
+  <text x="24" y="49" class="font subtitle">Complete SDP wall time (lower is better): 12-week backward Bellman recursion + 64 Monte-Carlo trajectories · 340 vars × 126 rows</text>
   <line x1="24" y1="62" x2="836" y2="62" stroke="#e2e8f0" stroke-width="1"/>
 
   <!-- Column headers -->
   <text x="24" y="84" class="font colhead" style="fill:#64748b;">Formulation &amp; update policy</text>
-  <text x="270" y="84" class="font colhead">Single thread (1T) · 0–1,050 µs</text>
-  <text x="618" y="84" class="font colhead">8 threads (8T) · 0–160 µs</text>
+  <text x="260" y="84" class="font colhead">Single thread (1T) · 0–2.8 s</text>
+  <text x="615" y="84" class="font colhead">8 threads (8T) · 0–420 ms</text>
 
-  <!-- Panel 1 grid (x_origin=270, 0.2 px/µs -> 250=320, 500=370, 750=420, 1000=470) -->
-  <line x1="270" y1="94" x2="270" y2="286" class="axis"/>
-  <line x1="320" y1="94" x2="320" y2="286" class="grid"/>
-  <line x1="370" y1="94" x2="370" y2="286" class="grid"/>
-  <line x1="420" y1="94" x2="420" y2="286" class="grid"/>
-  <line x1="470" y1="94" x2="470" y2="286" class="grid"/>
+  <!-- Panel 1 grid (x_origin=260, 80.0 px/s -> 0.7=316, 1.4=372, 2.1=428, 2.8=484) -->
+  <line x1="260" y1="94" x2="260" y2="286" class="axis"/>
+  <line x1="316" y1="94" x2="316" y2="286" class="grid"/>
+  <line x1="372" y1="94" x2="372" y2="286" class="grid"/>
+  <line x1="428" y1="94" x2="428" y2="286" class="grid"/>
+  <line x1="484" y1="94" x2="484" y2="286" class="grid"/>
 
-  <!-- Panel 2 grid (x_origin=618, 1.0 px/µs -> 50=668, 100=718, 150=768) -->
-  <line x1="618" y1="94" x2="618" y2="286" class="axis"/>
-  <line x1="668" y1="94" x2="668" y2="286" class="grid"/>
-  <line x1="718" y1="94" x2="718" y2="286" class="grid"/>
-  <line x1="768" y1="94" x2="768" y2="286" class="grid"/>
+  <!-- Panel 2 grid (x_origin=615, 0.40 px/ms -> 100=655, 200=695, 300=735, 400=775) -->
+  <line x1="615" y1="94" x2="615" y2="286" class="axis"/>
+  <line x1="655" y1="94" x2="655" y2="286" class="grid"/>
+  <line x1="695" y1="94" x2="695" y2="286" class="grid"/>
+  <line x1="735" y1="94" x2="735" y2="286" class="grid"/>
+  <line x1="775" y1="94" x2="775" y2="286" class="grid"/>
 
-  <!-- Row 4 highlight (drawn behind bars/grid labels) -->
+  <!-- Row 4 highlight -->
   <rect x="16" y="242" width="828" height="38" rx="6" fill="#f0fdf4" opacity="0.85"/>
 
-  <!-- Row 1: Stage 1 JuMP named (unconditional) — 991 µs (198.2 px), 145 µs (145.0 px) -->
-  <text x="24" y="121" class="font label">Stage 1: JuMP named (unconditional)</text>
-  <rect x="270" y="104" width="198.2" height="24" rx="4" fill="#ef4444"/>
-  <text x="475" y="121" class="font val">991 µs</text>
-  <rect x="524" y="107" width="58" height="18" rx="4" fill="#fef2f2" stroke="#fecaca"/>
-  <text x="553" y="120" text-anchor="middle" class="font badge-txt" fill="#b91c1c">16.4 MiB</text>
-  <rect x="618" y="104" width="145.0" height="24" rx="4" fill="#ef4444"/>
-  <text x="770" y="121" class="font val">145 µs</text>
+  <!-- Row 1: Stage 1 JuMP idiomatic — 2.52 s (201.6 px), 380 ms (152.0 px) -->
+  <text x="24" y="121" class="font label">Stage 1: JuMP idiomatic</text>
+  <rect x="260" y="104" width="201.6" height="24" rx="4" fill="#ef4444"/>
+  <text x="468" y="121" class="font val">2.52 s</text>
+  <rect x="514" y="107" width="58" height="18" rx="4" fill="#fef2f2" stroke="#fecaca"/>
+  <text x="543" y="120" text-anchor="middle" class="font badge-txt" fill="#b91c1c">98.7 MiB</text>
+  <rect x="615" y="104" width="152.0" height="24" rx="4" fill="#ef4444"/>
+  <text x="774" y="121" class="font val">380 ms</text>
 
-  <!-- Row 2: Stage 2 JuMP named (block-guarded) — 643 µs (128.6 px), 97 µs (97.0 px) -->
-  <text x="24" y="168" class="font label">Stage 2: JuMP named (block-guarded)</text>
-  <rect x="270" y="151" width="128.6" height="24" rx="4" fill="#d97706"/>
-  <text x="406" y="168" class="font val">643 µs</text>
-  <rect x="455" y="154" width="54" height="18" rx="4" fill="#fffbeb" stroke="#fde68a"/>
-  <text x="482" y="167" text-anchor="middle" class="font badge-txt" fill="#b45309">3.9 MiB</text>
-  <rect x="618" y="151" width="97.0" height="24" rx="4" fill="#d97706"/>
-  <text x="722" y="168" class="font val">97 µs</text>
+  <!-- Row 2: Stage 2 JuMP block-guarded — 1.76 s (140.8 px), 280 ms (112.0 px) -->
+  <text x="24" y="168" class="font label">Stage 2: JuMP block-guarded</text>
+  <rect x="260" y="151" width="140.8" height="24" rx="4" fill="#d97706"/>
+  <text x="407" y="168" class="font val">1.76 s</text>
+  <rect x="453" y="154" width="58" height="18" rx="4" fill="#fffbeb" stroke="#fde68a"/>
+  <text x="482" y="167" text-anchor="middle" class="font badge-txt" fill="#b45309">15.2 MiB</text>
+  <rect x="615" y="151" width="112.0" height="24" rx="4" fill="#d97706"/>
+  <text x="734" y="168" class="font val">280 ms</text>
 
-  <!-- Row 3: Stage 3 JuMP flat buffers — 562 µs (112.4 px), 86 µs (86.0 px) -->
-  <text x="24" y="215" class="font label">Stage 3: JuMP flat buffers</text>
-  <rect x="270" y="198" width="112.4" height="24" rx="4" fill="#2563eb"/>
-  <text x="390" y="215" class="font val">562 µs</text>
-  <rect x="439" y="201" width="54" height="18" rx="4" fill="#eff6ff" stroke="#bfdbfe"/>
-  <text x="466" y="214" text-anchor="middle" class="font badge-txt" fill="#1d4ed8">1.9 MiB</text>
-  <rect x="618" y="198" width="86.0" height="24" rx="4" fill="#2563eb"/>
-  <text x="711" y="215" class="font val">86 µs</text>
+  <!-- Row 3: Stage 3 JuMP flat (direct_model) — 1.72 s (137.6 px), 274 ms (109.6 px) -->
+  <text x="24" y="215" class="font label">Stage 3: JuMP flat (direct_model)</text>
+  <rect x="260" y="198" width="137.6" height="24" rx="4" fill="#2563eb"/>
+  <text x="404" y="215" class="font val">1.72 s</text>
+  <rect x="450" y="201" width="58" height="18" rx="4" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="479" y="214" text-anchor="middle" class="font badge-txt" fill="#1d4ed8">11.6 MiB</text>
+  <rect x="615" y="198" width="109.6" height="24" rx="4" fill="#2563eb"/>
+  <text x="732" y="215" class="font val">274 ms</text>
 
-  <!-- Row 4: ReactiveModel (@model, trim_safe) — 529 µs (105.8 px), 83 µs (83.0 px) -->
-  <text x="24" y="265" class="font label-rm">ReactiveModel (@model, trim_safe)</text>
-  <rect x="270" y="249" width="105.8" height="24" rx="4" fill="#059669"/>
-  <text x="383" y="265" class="font val-rm">529 µs</text>
-  <rect x="432" y="252" width="38" height="18" rx="4" fill="#dcfce7" stroke="#86efac"/>
-  <text x="451" y="265" text-anchor="middle" class="font badge-txt" fill="#15803d">0 B</text>
-  <rect x="618" y="249" width="83.0" height="24" rx="4" fill="#059669"/>
-  <text x="708" y="265" class="font val-rm">83 µs</text>
+  <!-- Row 4: ReactiveModel (@model, HiGHS) — 1.59 s (127.2 px), 255 ms (102.0 px) -->
+  <text x="24" y="265" class="font label-rm">ReactiveModel (@model, HiGHS)</text>
+  <rect x="260" y="249" width="127.2" height="24" rx="4" fill="#059669"/>
+  <text x="394" y="265" class="font val-rm">1.59 s</text>
+  <rect x="440" y="252" width="54" height="18" rx="4" fill="#dcfce7" stroke="#86efac"/>
+  <text x="467" y="265" text-anchor="middle" class="font badge-txt" fill="#15803d">93 KiB</text>
+  <rect x="615" y="249" width="102.0" height="24" rx="4" fill="#059669"/>
+  <text x="724" y="265" class="font val-rm">255 ms</text>
 
   <!-- X-axis tick labels -->
-  <text x="270" y="298" text-anchor="middle" class="font tick">0</text>
-  <text x="320" y="298" text-anchor="middle" class="font tick">250</text>
-  <text x="370" y="298" text-anchor="middle" class="font tick">500</text>
-  <text x="420" y="298" text-anchor="middle" class="font tick">750</text>
-  <text x="470" y="298" text-anchor="middle" class="font tick">1,000 µs</text>
+  <text x="260" y="298" text-anchor="middle" class="font tick">0</text>
+  <text x="316" y="298" text-anchor="middle" class="font tick">0.7</text>
+  <text x="372" y="298" text-anchor="middle" class="font tick">1.4</text>
+  <text x="428" y="298" text-anchor="middle" class="font tick">2.1</text>
+  <text x="484" y="298" text-anchor="middle" class="font tick">2.8 s</text>
 
-  <text x="618" y="298" text-anchor="middle" class="font tick">0</text>
-  <text x="668" y="298" text-anchor="middle" class="font tick">50</text>
-  <text x="718" y="298" text-anchor="middle" class="font tick">100</text>
-  <text x="768" y="298" text-anchor="middle" class="font tick">150 µs</text>
+  <text x="615" y="298" text-anchor="middle" class="font tick">0</text>
+  <text x="655" y="298" text-anchor="middle" class="font tick">100</text>
+  <text x="695" y="298" text-anchor="middle" class="font tick">200</text>
+  <text x="735" y="298" text-anchor="middle" class="font tick">300</text>
+  <text x="775" y="298" text-anchor="middle" class="font tick">400 ms</text>
 
   <!-- Takeaway box -->
-  <rect x="24" y="309" width="812" height="40" rx="6" fill="#f8fafc" stroke="#e2e8f0"/>
-  <text x="36" y="325" class="font takeaway"><tspan style="font-weight:600;fill:#0f172a;">Takeaway:</tspan> With an incremental MOI solver (HiGHS.jl), hand-tuned flat-buffer JuMP approaches RM's speed —</text>
-  <text x="36" y="341" class="font takeaway">RM keeps a single <tspan style="font-family:ui-monospace,monospace;">@model</tspan> with 0 Julia heap allocations.</text>
+  <rect x="24" y="311" width="812" height="36" rx="6" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="36" y="333" class="font takeaway">With an incremental MOI wrapper (HiGHS.jl), hand-tuned flat JuMP gets close to RM — RM keeps a single compact <tspan style="font-family:ui-monospace,monospace;">@model</tspan>.</text>
 </svg>

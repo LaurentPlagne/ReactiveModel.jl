@@ -544,7 +544,7 @@ uuid = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 version = "1.11.0"
 
 [[deps.ReactiveModel]]
-deps = ["Clp_jll", "HiGHS_jll", "LinearAlgebra", "OpenBLAS32_jll", "SparseArrays"]
+deps = ["Clp_jll", "HiGHS_jll", "LinearAlgebra", "OpenBLAS32_jll", "Preferences", "SparseArrays"]
 path = ".."
 uuid = "b7b90d55-2cc5-4ce4-bf63-0f451c8b03b6"
 version = "0.1.0"

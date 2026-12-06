@@ -126,49 +126,26 @@ prod2 = [primal(sol2, :production, g) for g in 1:2] # [80.0, 30.0]
 
 ---
 
-## Benchmarks at a glance
+## Benchmarks: a self-contained Hydro-Thermal SDP (3,360 LPs)
 
-Measured on **288 synthetic cascade LPs** per sweep (Apple M1 Max, Julia 1.13.2, `JuMP 1.32.1`, `HiGHS 1.26.1`, `Clp 1.4.0`, `ThreadTeams 1.3.0`; `Small` = 50×44, `Large` = 390×236; median of 11 passes, construction excluded):
+[benchmarks/sdp_benchmark.jl](benchmarks/sdp_benchmark.jl) solves a complete **3-reservoir, 4-thermal-unit Stochastic Dynamic Programming** problem over 12 weeks (backward Bellman pass using duals + 64 forward Monte-Carlo trajectories = **3,360 LPs**, `340×126`; Apple M1 Max, Julia `1.13.2`, `JuMP 1.32.1`, `HiGHS 1.26.1`, `Clp 1.4.0`, `ThreadTeams 1.3.0`, `RM` in `trim_safe`).
 
 ### Act 1 — Incremental `HiGHS`: ergonomics vs speed
 
-![Act 1: HiGHS ergonomics vs speed](docs/src/assets/bench-highs-stages.svg)
+![Act 1: HiGHS stages](docs/src/assets/bench-highs-stages.svg)
 
-| Configuration (`HiGHS_jll`) | `Small` (1T / 8T) | `Large` (1T / 8T) | Julia allocs / 288 LPs |
-| :--- | ---: | ---: | ---: |
-| **RM (`HiGHSBackend`, `trim_safe`)** | **332 / 48 µs** | **529 / 83 µs** | **0 B** |
-| JuMP / HiGHS (flat buffers) | 342 / 52 µs | 562 / 86 µs | 660 KiB – 1.93 MiB |
-| JuMP / HiGHS (named, guarded) | 346 / 51 µs | 643 / 97 µs | 656 KiB – 3.87 MiB |
-| JuMP / HiGHS (named, unconditional) | 394 / 58 µs | 991 / 145 µs | 2.38 – 16.44 MiB |
-
-With an incremental MOI solver (`HiGHS.jl`), JuMP can approach RM's speed (`562 µs` vs `529 µs` on Large 1T), but only by moving from idiomatic named updates (`991 µs`) to guarded blocks (`643 µs`) and finally flat preallocated buffers (`562 µs`). ReactiveModel keeps a single `@model` with **0 Julia heap allocations**.
+With an incremental MOI solver (`HiGHS.jl`), JuMP progresses from idiomatic named updates (`2.52 s`) to manual block guards (`1.76 s`) and flat `direct_model` buffers (`1.72 s`). ReactiveModel keeps a single compact `@model` (`1.59 s` in 1T, `255 ms` in 8T)—see the [step-by-step code comparison](docs/src/benchmarks.md).
 
 ### Act 2 — Unlocking `Clp` warm-start
 
-![Act 2: Unlocking Clp warm-start](docs/src/assets/bench-clp-vs-highs.svg)
+![Act 2: Clp warm-start](docs/src/assets/bench-clp-vs-highs.svg)
 
-| Configuration (`Clp_jll`) | `Small` (1T / 8T) | `Large` (1T / 8T) | Julia allocs / 288 LPs |
-| :--- | ---: | ---: | ---: |
-| **RM (`ClpBackend`, `trim_safe`)** | **37 / 16 µs** | **239 / 39 µs** | **0 B** |
-| JuMP / Clp.jl (flat + `reset_inner`) | 148 / 57 µs | 1,379 / 218 µs | 14.5 – 63.8 MiB |
-| JuMP / Clp.jl (flat, warm opts) | 437 / 344 µs | 1,687 / 420 µs | 14.6 – 63.8 MiB |
-| JuMP / Clp.jl (named, unconditional) | 849 / 702 µs | 2,351 / 790 µs | 37.8 – 176.9 MiB |
+`Clp_dual` warm-start is the fastest solver on these subproblems (`0.44 s` in 1T, `90 ms` in 8T), whereas `Clp.jl` 1.4 (in maintenance mode) reloads the LP cold (`supports_incremental_interface == false`). Passing `backend=ClpBackend()` in ReactiveModel unlocks Clp's warm-start with zero model changes.
 
-`Clp_dual` warm-start is **2×–9× faster than HiGHS** on small and medium LPs (`37–239 µs`), whereas `Clp.jl` 1.4 (in maintenance mode) reloads the LP cold (`supports_incremental_interface == false`). Switching to `backend=ClpBackend()` in ReactiveModel unlocks Clp's warm-start with zero model changes. Full tables (`Medium` included), side-by-side staged code, and reproduction scripts are in [Benchmarks](docs/src/benchmarks.md).
+### Two execution modes: `"dev"` (default) vs `"trim_safe"`
 
-### 2. Two execution modes: `"dev"` (default) vs `"trim_safe"`
-
-`Preferences.jl` selects between fast interactive compilation (`"dev"`, default) and static AOT / zero-allocation specialization (`"trim_safe"`), measured on a 25-family `@model`:
-
-| Metric (Apple Silicon, Julia 1.13.2) | `"dev"` *(default)* | `"trim_safe"` |
-| :--- | ---: | ---: |
-| Cold build + 1st solve (25 var + 25 constraint families) | **2.0 s** | 8.9 s |
-| Incremental 1-constraint edit with `Revise` | **~0.05 s** | ~0.9 s |
-| Internal payload type spelling | **25 B** | 20.9 KB |
-| Warm 200-LP RHS sweep (`ClpBackend`, 60×60 LP) | 35 µs/LP | **12 µs/LP (0 allocs)** |
-| `juliac --trim=safe` standalone native binary | — | **Supported** |
-
-Switch modes in an AOT build project (or via `set_execution_mode!(:trim_safe)` + restart) without touching model code:
+- **`"dev"` (default)**: fast interactive compilation (`~2.0 s` cold build + solve on a 25-family `@model`, `~50 ms` `Revise` constraint edits).
+- **`"trim_safe"`**: zero-allocation hot loop and standalone AOT executables via `juliac --trim=safe`—enable in `LocalPreferences.toml` without touching model code:
 
 ```toml
 # LocalPreferences.toml
@@ -176,7 +153,7 @@ Switch modes in an AOT build project (or via `set_execution_mode!(:trim_safe)` +
 execution_mode = "trim_safe"
 ```
 
-*(Independently, pass `safe_mode=true` to `LinearProblem` while developing to verify every `update_when` condition against full formula evaluation via `update_report(problem)`.)*
+*(Pass `safe_mode=true` to `LinearProblem` while developing to verify `update_when` predicates via `update_report(problem)`.)*
 
 ---
 

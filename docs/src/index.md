@@ -104,32 +104,33 @@ ReactiveModel focuses on fixed-topology LP/MILP families solved repeatedly acros
 </div>
 ```
 
-## Benchmarks at a glance
+## Benchmarks: Hydro-Thermal SDP (3,360 LPs)
 
-Measured on **288 synthetic cascade LPs** per sweep (Apple M1 Max, Julia 1.13.2;
-`Small` = 50×44, `Medium` = 172×102, `Large` = 390×236):
+Measured on a self-contained **3-reservoir, 4-thermal-unit SDP** over 12 weeks
+(backward Bellman recursion + 64 Monte-Carlo trajectories = **3,360 LPs**,
+`340×126`; Apple M1 Max, Julia `1.13.2`, `ReactiveModel` in `trim_safe`):
 
-![Act 1: HiGHS ergonomics vs speed](assets/bench-highs-stages.svg)
+![Act 1: HiGHS stages on Hydro-Thermal SDP](assets/bench-highs-stages.svg)
 
-With an incremental MOI solver (`HiGHS.jl`), hand-tuned flat-buffer JuMP
-approaches ReactiveModel's speed (`562 µs` vs `529 µs` on Large 1T), whereas
-ReactiveModel keeps a single `@model` with **0 B** Julia heap allocations.
+With an incremental MOI solver (`HiGHS.jl`), hand-tuned flat `direct_model`
+JuMP approaches ReactiveModel's speed (`1.72 s` vs `1.59 s` in 1T), whereas
+ReactiveModel keeps a single compact `@model`.
 
-![Act 2: Unlocking Clp warm-start](assets/bench-clp-vs-highs.svg)
+![Act 2: Unlocking Clp warm-start on Hydro-Thermal SDP](assets/bench-clp-vs-highs.svg)
 
-`Clp_dual` warm-start is **2×–9× faster than HiGHS** on small and medium LPs
-(`37–239 µs`), while `Clp.jl` 1.4 (in maintenance mode) reloads the LP cold;
-`backend=ClpBackend()` unlocks Clp's warm-start without changing `@model`.
+`Clp_dual` warm-start solves the complete SDP **3.6× faster than HiGHS**
+(`0.44 s` in 1T, `90 ms` in 8T), while `Clp.jl` 1.4 (in maintenance mode)
+reloads the LP cold; switching to `backend=ClpBackend()` unlocks Clp without
+changing `@model`.
 
-And for interactive comfort vs AOT deployment (`Preferences.jl` `execution_mode`,
-25-family `@model`):
-- **`"dev"` (default)**: **2.0 s** cold build+solve, **~0.05 s** `Revise` edit of
-  one constraint, **25 B** payload type.
-- **`"trim_safe"`**: **0 B** warm Julia allocations and full
-  `juliac --trim=safe` native binary support.
+Two `Preferences.jl` execution modes cover development and deployment:
+- **`"dev"` (default)**: fast interactive compilation (`~2.0 s` cold build +
+  solve on a 25-family `@model`, `~50 ms` `Revise` edits).
+- **`"trim_safe"`**: zero-allocation hot loop and standalone AOT executables
+  via `juliac --trim=safe`.
 
-See [benchmarks & comparison](benchmarks.md) for full HiGHS & Clp tables,
-staged side-by-side code, and reproduction scripts.
+See [benchmarks & comparison](benchmarks.md) for the staged side-by-side code
+comparison and reproduction command.
 
 ## Where to go next
 
