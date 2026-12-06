@@ -25,6 +25,8 @@ Instead of writing a `build_model` function **and** a separate imperative `updat
 <td>
 
 ```julia
+using JuMP, HiGHS
+
 function build_dispatch(data)
     m = Model(HiGHS.Optimizer)
     set_silent(m)
@@ -46,12 +48,22 @@ function solve_step!(s, data, point)
     optimize!(s.m)
     return objective_value(s.m)
 end
+
+# Fixed study arrays (not isbits):
+data = (cap=[80.0, 60.0], cost=[40.0, 70.0], demand=[100.0, 110.0])
+s    = build_dispatch(data)
+
+# Per-solve isbits point:
+p2   = (t=2, avail=0.9, fuel=1.1)
+cost = solve_step!(s, data, p2)
 ```
 
 </td>
 <td>
 
 ```julia
+using ReactiveModel
+
 @model Dispatch(data, point) begin
     G = 1:length(data.cap)
     @variable p[g in G] in [0.0, data.cap[g] * point.avail]
@@ -61,12 +73,15 @@ end
     )
 end
 
-# 1. Attach constant study data once:
+# Fixed study arrays wrapped once in ConstData:
+data  = (cap=[80.0, 60.0], cost=[40.0, 70.0], demand=[100.0, 110.0])
 study = ConstData(Dispatch(data), data)
-prob  = LinearProblem(study, init_point)
+p1    = (t=1, avail=1.0, fuel=1.0)
+prob  = LinearProblem(study, p1)
 
-# 2. Solve for any new point (data stays inside prob):
-sol  = solve(prob, new_point)
+# Per-solve isbits point (data stays inside prob):
+p2   = (t=2, avail=0.9, fuel=1.1)
+sol  = solve(prob, p2)
 cost = objective_value(sol)
 ```
 

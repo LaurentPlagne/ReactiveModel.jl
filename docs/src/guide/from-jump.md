@@ -120,6 +120,15 @@ function solve_jump_point!(state, data, point)
     optimize!(state.model)
     return objective_value(state.model)
 end
+
+data = (
+    capacity=[80.0, 60.0], cost=[40.0, 70.0],
+    demand=[100.0, 125.0], max_shed=50.0, penalty=500.0,
+)
+state = build_jump_dispatch(data)
+
+p2   = (t=2, availability=0.75, fuel_index=1.2)
+cost = solve_jump_point!(state, data, p2)
 ```
 
 ```@raw html
@@ -146,13 +155,16 @@ using ReactiveModel
     )
 end
 
-# 1. Attach constant study data once:
+data = (
+    capacity=[80.0, 60.0], cost=[40.0, 70.0],
+    demand=[100.0, 125.0], max_shed=50.0, penalty=500.0,
+)
 study   = ConstData(DispatchWithReserve(data), data)
-problem = LinearProblem(study, initial_point;
-                        backend=HiGHSBackend(), safe_mode=true)
+p1      = (t=1, availability=1.0, fuel_index=1.0)
+problem = LinearProblem(study, p1; backend=HiGHSBackend(), safe_mode=true)
 
-# 2. Solve for any new point (data stays inside problem):
-sol  = solve(problem, new_point)
+p2   = (t=2, availability=0.75, fuel_index=1.2)
+sol  = solve(problem, p2)
 cost = objective_value(sol)
 ```
 

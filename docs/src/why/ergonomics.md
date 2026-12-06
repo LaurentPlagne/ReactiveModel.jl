@@ -65,6 +65,10 @@ function update_dispatch!(m, data, t, availability)
     set_normalized_rhs(m.bal, data.demand[t])
     optimize!(m.model)
 end
+
+data = (G=2, cap=[80.0, 60.0], cost=[40.0, 70.0], demand=[100.0, 110.0])
+m    = build_dispatch(data)
+update_dispatch!(m, data, 2, 0.9)
 ```
 
 ```@raw html
@@ -80,12 +84,11 @@ end
     @objective Min sum(data.cost[g] * prod[g] for g in 1:data.G)
 end
 
-# 1. Attach constant study data once:
+data  = (G=2, cap=[80.0, 60.0], cost=[40.0, 70.0], demand=[100.0, 110.0])
 study = ConstData(Dispatch(data), data)
-prob  = LinearProblem(study, init_point)
+prob  = LinearProblem(study, (t=1, availability=1.0))
 
-# 2. Solve for any new point (data stays inside prob):
-sol = solve(prob, new_point)
+sol = solve(prob, (t=2, availability=0.9))
 ```
 
 ```@raw html
