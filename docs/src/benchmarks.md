@@ -170,6 +170,32 @@ study = ConstData(HydroThermalSDP(data), data)
 lp = LinearProblem(study, p0; backend=ClpBackend())   # 1.59 s -> 0.44 s (1T), 255 ms -> 90 ms (8T)
 ```
 
+## Scaling to 5,632 dynamic cuts: 6-reservoir SDDP (`benchmarks/sddp_benchmark.jl`)
+
+When moving from 3 to **6 reservoirs**, a full discrete Bellman grid becomes
+infeasible, so SDDP adds Benders cuts iteratively along sampled trajectories:
+`64` iterations × `8` paths = `512` cuts per stage (`5,632` cuts total across
+11 non-terminal stages) plus `64` out-of-sample Monte-Carlo trajectories =
+**29,696 LPs** (`283` variables × `90..602` rows).
+
+In JuMP (`SDDP.jl` style), `@constraint` dynamically appends rows so the LP grows
+from `90` to `602` rows. In `ReactiveModel`, a pre-allocated non-degenerate cut
+pool (`theta >= -1.0`)—either fixed (`512`) or doubling (`64 → 128 → 256 → 512`
+with zero Julia recompilation)—matches dynamic `@constraint` `Z_LB` and `Z_UB`
+bounds to `< 1e-6` while keeping persistent warm-starts:
+
+![6-Reservoir Hydro-Thermal SDDP](assets/bench-sddp.svg)
+
+- **Incremental `HiGHS`**: Dynamic JuMP and `ReactiveModel` run neck-and-neck
+  (`17.6–20.5 s` in 1T, `3.5–4.0 s` in 8T), with **360× fewer Julia heap
+  allocations** for `ReactiveModel`'s fixed pool (`1.2 MiB` vs `436 MiB`).
+- **Warm-started `ClpBackend`**: Direct incremental updates and `Clp_dual`
+  warm-starts cut the entire 29,696-LP training + Monte-Carlo sweep down to
+  **`6.72 s` (`1T`)** and **`1.95 s` (`8T`, `66 µs/LP`)**.
+
+See the [SDDP with a cut pool](tutorials/sddp-cut-pool.md) tutorial for a
+minimal runnable implementation.
+
 ## Interactive `"dev"` mode vs `"trim_safe"` mode
 
 `Preferences.jl` lets you develop interactively without compilation lag and then
@@ -184,11 +210,12 @@ switch to zero-allocation native execution without touching model code:
 
 ## Run it yourself
 
-Run the self-contained hydro-thermal SDP benchmark from the repository root:
+Run the self-contained hydro-thermal SDP and SDDP benchmarks from the repository root:
 
 ```sh
 julia --startup-file=no --project=benchmarks -e 'using Pkg; Pkg.instantiate()'
 julia --startup-file=no --project=benchmarks -t 8 benchmarks/sdp_benchmark.jl
+julia --startup-file=no --project=benchmarks -t 8 benchmarks/sddp_benchmark.jl
 ```
 
 > [!NOTE]

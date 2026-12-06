@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 860 430">
+  <title id="title">6-Reservoir Hydro-Thermal SDDP (5,632 Benders cuts, 29,696 LPs)</title>
+  <desc id="desc">Horizontal bar chart comparing complete 6-reservoir hydro-thermal SDDP training and Monte-Carlo wall time (29,696 LPs, up to 512 Benders cuts per stage) across 1 thread and 8 threads: JuMP/Clp.jl dynamic @constraint (46.52 s 1T, 21.58 s 8T, 15.1 GiB), JuMP/HiGHS dynamic idiomatic (20.51 s 1T, 3.64 s 8T, 436 MiB), JuMP/HiGHS flat direct_model (19.26 s 1T, 3.49 s 8T, 279 MiB), RM/HiGHS fixed pool 512 (19.50 s 1T, 3.98 s 8T, 1.2 MiB), RM/HiGHS doubling pool 64->512 (17.60 s 1T, 4.25 s 8T, 41.9 MiB), RM/ClpBackend fixed pool 512 (8.48 s 1T, 2.13 s 8T, 1.2 MiB), and RM/ClpBackend doubling pool 64->512 (6.72 s 1T, 1.95 s 8T, 66 µs/LP).</desc>
+  <style>
+    .font { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .title { font-size: 16px; font-weight: 700; fill: #0f172a; }
+    .subtitle { font-size: 11.5px; fill: #475569; }
+    .colhead { font-size: 11.5px; font-weight: 600; fill: #334155; }
+    .label { font-size: 11.5px; fill: #1e293b; }
+    .label-rm { font-size: 11.5px; font-weight: 600; fill: #065f46; }
+    .label-clp { font-size: 11.5px; font-weight: 600; fill: #0f766e; }
+    .val { font-size: 11.5px; font-weight: 600; fill: #0f172a; }
+    .val-clp { font-size: 11.5px; font-weight: 700; fill: #0f766e; }
+    .tick { font-size: 10px; fill: #64748b; }
+    .badge-txt { font-size: 10px; font-weight: 600; }
+    .grid { stroke: #e2e8f0; stroke-width: 1; }
+    .axis { stroke: #cbd5e1; stroke-width: 1; }
+    .takeaway { font-size: 11.5px; fill: #334155; }
+  </style>
+
+  <!-- Card background -->
+  <rect x="1" y="1" width="858" height="428" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="24" y="30" class="font title">6-Reservoir Hydro-Thermal SDDP (5,632 Benders cuts, 29,696 LPs)</text>
+  <text x="24" y="49" class="font subtitle">Complete training + Monte-Carlo wall time (lower is better) · dynamic @constraint (JuMP) vs preallocated/doubling cut pool (RM)</text>
+  <line x1="24" y1="62" x2="836" y2="62" stroke="#e2e8f0" stroke-width="1"/>
+
+  <!-- Column headers -->
+  <text x="24" y="84" class="font colhead" style="fill:#64748b;">Solver &amp; cut-pool strategy</text>
+  <text x="265" y="84" class="font colhead">Single thread (1T) · 0–50 s</text>
+  <text x="610" y="84" class="font colhead">8 threads (8T) · 0–23 s</text>
+
+  <!-- Panel 1 grid (x_origin=265, 4.20 px/s -> 10=307, 20=349, 30=391, 40=433, 50=475) -->
+  <line x1="265" y1="94" x2="265" y2="354" class="axis"/>
+  <line x1="307" y1="94" x2="307" y2="354" class="grid"/>
+  <line x1="349" y1="94" x2="349" y2="354" class="grid"/>
+  <line x1="391" y1="94" x2="391" y2="354" class="grid"/>
+  <line x1="433" y1="94" x2="433" y2="354" class="grid"/>
+  <line x1="475" y1="94" x2="475" y2="354" class="grid"/>
+
+  <!-- Panel 2 grid (x_origin=610, 7.00 px/s -> 5=645, 10=680, 15=715, 20=750) -->
+  <line x1="610" y1="94" x2="610" y2="354" class="axis"/>
+  <line x1="645" y1="94" x2="645" y2="354" class="grid"/>
+  <line x1="680" y1="94" x2="680" y2="354" class="grid"/>
+  <line x1="715" y1="94" x2="715" y2="354" class="grid"/>
+  <line x1="750" y1="94" x2="750" y2="354" class="grid"/>
+
+  <!-- Row 7 highlight -->
+  <rect x="16" y="319" width="828" height="32" rx="6" fill="#f0fdfa"/>
+
+  <!-- Row 1: JuMP / Clp.jl (dynamic @constraint) — 46.52 s (195.4 px), 21.58 s (151.1 px) -->
+  <text x="24" y="116" class="font label">JuMP / Clp.jl (dynamic @constraint)</text>
+  <rect x="265" y="101" width="195.4" height="20" rx="4" fill="#64748b"/>
+  <text x="466" y="116" class="font val">46.52 s</text>
+  <rect x="514" y="102" width="56" height="17" rx="4" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="542" y="114" text-anchor="middle" class="font badge-txt" fill="#475569">15.1 GiB</text>
+  <rect x="610" y="101" width="151.1" height="20" rx="4" fill="#64748b"/>
+  <text x="767" y="116" class="font val">21.58 s</text>
+
+  <!-- Row 2: JuMP / HiGHS (dynamic idiomatic) — 20.51 s (86.1 px), 3.64 s (25.5 px) -->
+  <text x="24" y="152" class="font label">JuMP / HiGHS (dynamic idiomatic)</text>
+  <rect x="265" y="137" width="86.1" height="20" rx="4" fill="#ef4444"/>
+  <text x="357" y="152" class="font val">20.51 s</text>
+  <rect x="405" y="138" width="56" height="17" rx="4" fill="#fef2f2" stroke="#fecaca"/>
+  <text x="433" y="150" text-anchor="middle" class="font badge-txt" fill="#b91c1c">436 MiB</text>
+  <rect x="610" y="137" width="25.5" height="20" rx="4" fill="#ef4444"/>
+  <text x="642" y="152" class="font val">3.64 s</text>
+
+  <!-- Row 3: JuMP / HiGHS (flat direct_model + dyn) — 19.26 s (80.9 px), 3.49 s (24.4 px) -->
+  <text x="24" y="188" class="font label">JuMP / HiGHS (flat direct_model + dyn)</text>
+  <rect x="265" y="173" width="80.9" height="20" rx="4" fill="#2563eb"/>
+  <text x="352" y="188" class="font val">19.26 s</text>
+  <rect x="400" y="174" width="56" height="17" rx="4" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="428" y="186" text-anchor="middle" class="font badge-txt" fill="#1d4ed8">279 MiB</text>
+  <rect x="610" y="173" width="24.4" height="20" rx="4" fill="#2563eb"/>
+  <text x="641" y="188" class="font val">3.49 s</text>
+
+  <!-- Row 4: RM / HiGHS (fixed pool 512) — 19.50 s (81.9 px), 3.98 s (27.9 px) -->
+  <text x="24" y="224" class="font label-rm">RM / HiGHS (fixed pool 512)</text>
+  <rect x="265" y="209" width="81.9" height="20" rx="4" fill="#10b981"/>
+  <text x="353" y="224" class="font val">19.50 s</text>
+  <rect x="401" y="210" width="54" height="17" rx="4" fill="#dcfce7" stroke="#86efac"/>
+  <text x="428" y="222" text-anchor="middle" class="font badge-txt" fill="#15803d">1.2 MiB</text>
+  <rect x="610" y="209" width="27.9" height="20" rx="4" fill="#10b981"/>
+  <text x="644" y="224" class="font val">3.98 s</text>
+
+  <!-- Row 5: RM / HiGHS (doubling pool 64->512) — 17.60 s (73.9 px), 4.25 s (29.8 px) -->
+  <text x="24" y="260" class="font label-rm">RM / HiGHS (doubling pool 64→512)</text>
+  <rect x="265" y="245" width="73.9" height="20" rx="4" fill="#059669"/>
+  <text x="345" y="260" class="font val">17.60 s</text>
+  <rect x="393" y="246" width="56" height="17" rx="4" fill="#dcfce7" stroke="#86efac"/>
+  <text x="421" y="258" text-anchor="middle" class="font badge-txt" fill="#15803d">41.9 MiB</text>
+  <rect x="610" y="245" width="29.8" height="20" rx="4" fill="#059669"/>
+  <text x="646" y="260" class="font val">4.25 s</text>
+
+  <!-- Row 6: RM / ClpBackend (fixed pool 512) — 8.48 s (35.6 px), 2.13 s (14.9 px) -->
+  <text x="24" y="296" class="font label-clp">RM / ClpBackend (fixed pool 512)</text>
+  <rect x="265" y="281" width="35.6" height="20" rx="4" fill="#14b8a6"/>
+  <text x="307" y="296" class="font val-clp">8.48 s</text>
+  <rect x="350" y="282" width="54" height="17" rx="4" fill="#ccfbf1" stroke="#5eead4"/>
+  <text x="377" y="294" text-anchor="middle" class="font badge-txt" fill="#0f766e">1.2 MiB</text>
+  <rect x="610" y="281" width="14.9" height="20" rx="4" fill="#14b8a6"/>
+  <text x="631" y="296" class="font val-clp">2.13 s</text>
+
+  <!-- Row 7: RM / ClpBackend (doubling pool 64->512) — 6.72 s (28.2 px), 1.95 s (13.7 px) -->
+  <text x="24" y="338" class="font label-clp">RM / ClpBackend (doubling pool 64→512)</text>
+  <rect x="265" y="324" width="28.2" height="20" rx="4" fill="#0d9488"/>
+  <text x="300" y="338" class="font val-clp">6.72 s</text>
+  <rect x="344" y="325" width="56" height="17" rx="4" fill="#ccfbf1" stroke="#5eead4"/>
+  <text x="372" y="337" text-anchor="middle" class="font badge-txt" fill="#0f766e">39.3 MiB</text>
+  <rect x="610" y="324" width="13.7" height="20" rx="4" fill="#0d9488"/>
+  <text x="630" y="338" class="font val-clp">1.95 s</text>
+  <rect x="674" y="325" width="60" height="17" rx="4" fill="#ccfbf1" stroke="#5eead4"/>
+  <text x="704" y="337" text-anchor="middle" class="font badge-txt" fill="#0f766e">66 µs/LP</text>
+
+  <!-- X-axis tick labels -->
+  <text x="265" y="368" text-anchor="middle" class="font tick">0</text>
+  <text x="307" y="368" text-anchor="middle" class="font tick">10</text>
+  <text x="349" y="368" text-anchor="middle" class="font tick">20</text>
+  <text x="391" y="368" text-anchor="middle" class="font tick">30</text>
+  <text x="433" y="368" text-anchor="middle" class="font tick">40</text>
+  <text x="475" y="368" text-anchor="middle" class="font tick">50 s</text>
+
+  <text x="610" y="368" text-anchor="middle" class="font tick">0</text>
+  <text x="645" y="368" text-anchor="middle" class="font tick">5</text>
+  <text x="680" y="368" text-anchor="middle" class="font tick">10</text>
+  <text x="715" y="368" text-anchor="middle" class="font tick">15</text>
+  <text x="750" y="368" text-anchor="middle" class="font tick">20 s</text>
+
+  <!-- Takeaway box -->
+  <rect x="24" y="381" width="812" height="36" rx="6" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="36" y="403" class="font takeaway">Non-degenerate dormant cuts (<tspan style="font-family:ui-monospace,monospace;">theta &gt;= -1.0</tspan>) match dynamic <tspan style="font-family:ui-monospace,monospace;">@constraint</tspan> SDDP to &lt; 1e-6 while unlocking Clp warm-start.</text>
+</svg>

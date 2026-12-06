@@ -6,6 +6,7 @@
 **[Documentation](https://laurentplagne.github.io/ReactiveModel.jl/)** ·
 [First model](https://laurentplagne.github.io/ReactiveModel.jl/tutorials/first-model/) ·
 [From JuMP to ReactiveModel](https://laurentplagne.github.io/ReactiveModel.jl/guide/from-jump/) ·
+[SDDP cut pool](https://laurentplagne.github.io/ReactiveModel.jl/tutorials/sddp-cut-pool/) ·
 [API reference](https://laurentplagne.github.io/ReactiveModel.jl/api/)
 
 `ReactiveModel.jl` is a lightweight Julia package for solving a **fixed-structure linear or mixed-integer program (LP/MILP) thousands of times** as parameters change (time steps, scenarios, initial states in simulation or SDDP/Bellman loops).
@@ -141,6 +142,12 @@ With an incremental MOI solver (`HiGHS.jl`), JuMP progresses from idiomatic name
 ![Act 2: Clp warm-start](docs/src/assets/bench-clp-vs-highs.svg)
 
 `Clp_dual` warm-start is the fastest solver on these subproblems (`0.44 s` in 1T, `90 ms` in 8T), whereas `Clp.jl` 1.4 (in maintenance mode) reloads the LP cold (`supports_incremental_interface == false`). Passing `backend=ClpBackend()` in ReactiveModel unlocks Clp's warm-start with zero model changes.
+
+### Bonus — 6-reservoir SDDP with 512 Benders cuts per stage (29,696 LPs)
+
+![SDDP benchmark](docs/src/assets/bench-sddp.svg)
+
+A non-degenerate pre-allocated or amortized doubling cut pool (`64 → 512`, zero Julia recompilation) matches dynamic `@constraint` JuMP bounds to `< 1e-6` while unlocking `ClpBackend()` warm-start (`6.72 s` in 1T and `1.95 s` in 8T vs `46.52 s` / `21.58 s` on `Clp.jl`, and `17.6–20.5 s` on `HiGHS`). See the [SDDP cut-pool tutorial](docs/src/tutorials/sddp-cut-pool.md) and [benchmarks/sddp_benchmark.jl](benchmarks/sddp_benchmark.jl).
 
 ### Two execution modes: `"dev"` (default) vs `"trim_safe"`
 

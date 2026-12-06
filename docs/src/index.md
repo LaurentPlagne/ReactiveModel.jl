@@ -123,6 +123,13 @@ ReactiveModel keeps a single compact `@model`.
 reloads the LP cold; switching to `backend=ClpBackend()` unlocks Clp without
 changing `@model`.
 
+![6-Reservoir Hydro-Thermal SDDP](assets/bench-sddp.svg)
+
+With a pre-allocated or doubling cut pool (`64 → 512`), `ReactiveModel` scales
+to a 6-reservoir, 5,632-cut SDDP (`29,696` LPs in `6.72 s` 1T / `1.95 s` 8T on
+`ClpBackend`); see [SDDP with a cut pool](tutorials/sddp-cut-pool.md) and
+[benchmarks & comparison](benchmarks.md).
+
 Two `Preferences.jl` execution modes cover development and deployment:
 - **`"dev"` (default)**: fast interactive compilation (`~2.0 s` cold build +
   solve on a 25-family `@model`, `~50 ms` `Revise` edits).

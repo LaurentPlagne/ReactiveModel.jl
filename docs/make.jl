@@ -30,6 +30,7 @@ makedocs(
             "Indexed families (network)" => "tutorials/indexed-families.md",
             "Reservoir stage & parallelism" => "tutorials/bellman-recursion.md",
             "Small SDDP loop" => "tutorials/sddp.md",
+            "SDDP with a cut pool" => "tutorials/sddp-cut-pool.md",
             hide("tutorials/first-model-functional.md"),
         ],
         "Guides" => [

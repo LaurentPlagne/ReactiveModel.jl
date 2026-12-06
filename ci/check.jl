@@ -19,7 +19,7 @@ function check(mode::String)
         # Documentation excerpts read these files as text; benchmark packages
         # and their manifest are not needed to build the manual.
         mkpath(joinpath(stage, "benchmarks"))
-        for name in ("valley_comparison.jl", "jump_user_model.jl", "sdp_benchmark.jl")
+        for name in ("valley_comparison.jl", "jump_user_model.jl", "sdp_benchmark.jl", "sddp_benchmark.jl")
             cp(joinpath(root, "benchmarks", name), joinpath(stage, "benchmarks", name))
         end
         docs = joinpath(stage, "docs")
