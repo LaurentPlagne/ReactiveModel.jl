@@ -146,11 +146,14 @@ using ReactiveModel
     )
 end
 
-problem = LinearProblem(
-    ConstData(DispatchWithReserve(data), data),
-    initial_point; backend=HiGHSBackend(), safe_mode=true
-)
-cost = objective_value(problem, point)
+# 1. Attach constant study data once:
+study   = ConstData(DispatchWithReserve(data), data)
+problem = LinearProblem(study, initial_point;
+                        backend=HiGHSBackend(), safe_mode=true)
+
+# 2. Solve for any new point (data stays inside problem):
+sol  = solve(problem, new_point)
+cost = objective_value(sol)
 ```
 
 ```@raw html
@@ -183,12 +186,8 @@ data = (
 )
 
 initial_point = (t = 1, availability = 1.0, fuel_index = 1.0)
-problem = LinearProblem(
-    ConstData(DispatchWithReserve(data), data),
-    initial_point;
-    backend = HiGHSBackend(),
-    safe_mode = true,
-)
+study   = ConstData(DispatchWithReserve(data), data)
+problem = LinearProblem(study, initial_point; backend = HiGHSBackend(), safe_mode = true)
 
 # Point 1: 80 MW on unit 1 + 20 MW on unit 2 -> 40*80 + 70*20 = 4600
 sol1 = solve(problem, initial_point)

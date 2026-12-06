@@ -61,11 +61,13 @@ end
     )
 end
 
-# Build once, then pass new parameter points:
-prob = LinearProblem(
-    ConstData(Dispatch(data), data), init_point
-)
-cost = objective_value(prob, point)
+# 1. Attach constant study data once:
+study = ConstData(Dispatch(data), data)
+prob  = LinearProblem(study, init_point)
+
+# 2. Solve for any new point (data stays inside prob):
+sol  = solve(prob, new_point)
+cost = objective_value(sol)
 ```
 
 </td>
@@ -95,14 +97,16 @@ using ReactiveModel
     @objective Min sum(data.cost[g] * production[g] for g in 1:2)
 end
 
-data = (capacity=[80.0, 60.0], cost=[40.0, 70.0], demand=[100.0, 110.0])
-problem = LinearProblem(ConstData(Dispatch(data), data), (t=1,);
-                        backend=HiGHSBackend(), safe_mode=true)
+data  = (capacity=[80.0, 60.0], cost=[40.0, 70.0], demand=[100.0, 110.0])
+study = ConstData(Dispatch(data), data)          # attach read-only study data once
+prob  = LinearProblem(study, (t=1,); backend=HiGHSBackend(), safe_mode=true)
 
-first_cost = objective_value(problem, (t=1,))   # 4600.0
-solution   = solve(problem, (t=2,))             # updates RHS 100 -> 110, reuses basis
-second_cost = objective_value(solution)         # 5300.0
-prod_t2     = [primal(solution, :production, g) for g in 1:2] # [80.0, 30.0]
+sol1  = solve(prob, (t=1,))                      # builds & solves at t=1
+cost1 = objective_value(sol1)                    # 4600.0
+
+sol2  = solve(prob, (t=2,))                      # updates RHS 100 -> 110, reuses basis
+cost2 = objective_value(sol2)                    # 5300.0
+prod2 = [primal(sol2, :production, g) for g in 1:2] # [80.0, 30.0]
 ```
 
 ---

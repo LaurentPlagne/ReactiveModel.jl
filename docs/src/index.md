@@ -54,11 +54,13 @@ end
     )
 end
 
-# Build once, then pass new parameter points:
-prob = LinearProblem(
-    ConstData(Dispatch(data), data), init_point
-)
-cost = objective_value(prob, point)
+# 1. Attach constant study data once:
+study = ConstData(Dispatch(data), data)
+prob  = LinearProblem(study, init_point)
+
+# 2. Solve for any new point (data stays inside prob):
+sol  = solve(prob, new_point)
+cost = objective_value(sol)
 ```
 
 ```@raw html
