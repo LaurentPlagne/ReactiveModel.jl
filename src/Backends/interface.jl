@@ -13,6 +13,18 @@ function backend_solve! end
 function backend_has_duals end
 function backend_write_to_file end
 function backend_flush_row_bounds! end
+function set_backend_option! end
+
+"""
+    set_backend_option!(backend, name, value)
+    set_backend_option!(problem::LinearProblem, name, value)
+
+Update a solver-specific option on `backend` or `problem.backend`. Backends that do
+not support runtime option updates throw `ArgumentError`.
+"""
+function set_backend_option!(backend::AbstractBackend, name, value)
+    throw(ArgumentError("$(typeof(backend)) does not support set_backend_option!"))
+end
 
 backend_has_duals(::Any) = true
 backend_change_cols_bounds_scratch(::Any) = nothing

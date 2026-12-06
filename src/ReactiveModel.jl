@@ -98,7 +98,8 @@ export AbstractBackend,
     variable_block_keys,
     constraint_block_keys,
     execution_mode,
-    set_execution_mode!
+    set_execution_mode!,
+    set_backend_option!
 
 # Includes follow type dependencies; backend implementations remain optional
 # where their external solver packages are optional. See the design manual.

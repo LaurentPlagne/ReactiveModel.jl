@@ -403,3 +403,10 @@ function Base.deepcopy_internal(::Workspace, ::IdDict)
         ),
     )
 end
+
+function set_backend_option!(lp::LinearProblem, name::Union{Symbol,AbstractString}, value)
+    set_backend_option!(lp.backend, name, value)
+    # Force the next solve to invoke the backend even at the same parameter point.
+    lp.workspace.last_status = :not_solved
+    return nothing
+end

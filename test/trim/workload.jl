@@ -444,6 +444,26 @@ function verify_numeric_bounds(n::Int)
     return objective_value(compact,nothing)==Float64(n*n)
 end
 
+function verify_backend_options(n::Int)
+    p = (a=1.0, rhs=1.0, cost=2.0, extra=0.0)
+    q = (a=2.0, rhs=3.0, cost=4.0, extra=1.0)
+    lp_h = lp_problem(n; backend=HiGHSBackend(solver="ipm", run_crossover="on"))
+    isapprox(objective_value(lp_h, p), 2.0n) || return false
+    set_backend_option!(lp_h, :solver, "simplex")
+    isapprox(objective_value(lp_h, q), 6.0n) || return false
+    clone_h = similar(lp_h)
+    isapprox(objective_value(clone_h, q), 6.0n) || return false
+
+    lp_c = lp_problem(n; backend=ClpBackend(algorithm=:primal_simplex))
+    isapprox(objective_value(lp_c, p), 2.0n) || return false
+    set_backend_option!(lp_c, :algorithm, :barrier)
+    isapprox(objective_value(lp_c, q), 6.0n) || return false
+    set_backend_option!(lp_c, :algorithm, :dual_simplex)
+    isapprox(objective_value(lp_c, p), 2.0n) || return false
+    clone_c = similar(lp_c)
+    return isapprox(objective_value(clone_c, q), 6.0n)
+end
+
 function verify(n::Int)
     return verify_lp(n) &&
            verify_milp() &&
@@ -456,7 +476,8 @@ function verify(n::Int)
            verify_rebuild_recovery(n) &&
            verify_numeric_bounds(n) &&
            verify_composed_objective(n) &&
-           verify_many_result_keys(n)
+           verify_many_result_keys(n) &&
+           verify_backend_options(n)
 end
 
 end # module

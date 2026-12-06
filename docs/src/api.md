@@ -126,6 +126,7 @@ ClpBackend
 ClpJLBackend
 CPLEXBackend
 XpressBackend
+set_backend_option!
 ReactiveModel.backend_status
 ReactiveModel.backend_objective_value
 ReactiveModel.backend_primal_value

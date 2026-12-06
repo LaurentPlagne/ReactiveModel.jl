@@ -40,14 +40,93 @@ mutable struct ClpBackend <: AbstractBackend
     # Coefficient setters update the native model. Refresh cached CSC arrays
     # from Clp before a reload when they no longer describe that matrix.
     matrix_modified::Bool
+    algorithm::Symbol
+    log_level::Int
+    log_level_set::Bool
+    perturbation::Int
+    primal_tolerance::Float64
+    dual_tolerance::Float64
+    time_limit::Float64
+    max_iterations::Int
+end
+
+function _clp_parse_algorithm(value)::Symbol
+    alg = if value isa Symbol
+        value
+    elseif value isa AbstractString
+        Symbol(value)
+    else
+        throw(ArgumentError("invalid Clp algorithm; expected :dual_simplex, :primal_simplex, or :barrier"))
+    end
+    (alg === :dual_simplex || alg === :primal_simplex || alg === :barrier) || throw(
+        ArgumentError(
+            "invalid Clp algorithm :$(String(alg)); expected :dual_simplex, :primal_simplex, or :barrier",
+        ),
+    )
+    return alg
+end
+
+function _clp_parse_nonneg_int(name::Symbol, value)::Int
+    (!(value isa Bool) && value isa Integer) ||
+        throw(ArgumentError("Clp option :$(String(name)) requires a non-negative integer"))
+    val = Int(value)
+    val >= 0 || throw(ArgumentError("Clp option :$(String(name)) must be >= 0, got $val"))
+    return val
+end
+
+function _clp_parse_max_iterations(value)::Int
+    (!(value isa Bool) && value isa Integer) ||
+        throw(ArgumentError("Clp option :max_iterations requires an integer >= -1"))
+    val = Int(value)
+    val >= -1 || throw(ArgumentError("Clp option :max_iterations must be >= -1, got $val"))
+    return val
+end
+
+function _clp_parse_positive_float(name::Symbol, value)::Float64
+    (!(value isa Bool) && value isa Real) ||
+        throw(ArgumentError("Clp option :$(String(name)) requires a finite positive real number"))
+    val = Float64(value)
+    (isfinite(val) && val > 0.0) ||
+        throw(ArgumentError("Clp option :$(String(name)) must be finite and > 0, got $val"))
+    return val
+end
+
+function _clp_parse_time_limit(value)::Float64
+    (!(value isa Bool) && value isa Real) ||
+        throw(ArgumentError("Clp option :time_limit requires -1.0 or a non-negative real number"))
+    val = Float64(value)
+    (isfinite(val) && (val >= 0.0 || val == -1.0)) ||
+        throw(ArgumentError("Clp option :time_limit must be -1.0 or >= 0.0, got $val"))
+    return val
 end
 
 """
-    ClpBackend()
+    ClpBackend(; algorithm=:dual_simplex, log_level=0, perturbation=50,
+               primal_tolerance=1e-7, dual_tolerance=1e-7,
+               time_limit=-1.0, max_iterations=-1)
 
-A persistent Clp model, empty until the first `initialize!`.
+A persistent Clp model, empty until the first `initialize!`. Supported
+`algorithm` values are `:dual_simplex`, `:primal_simplex`, and `:barrier`.
+`time_limit >= 0.0` sets a per-solve CPU-time budget in seconds (`-1.0` disables
+it), and `max_iterations >= 0` limits simplex/barrier iterations (`-1` disables it).
 """
-function ClpBackend()
+function ClpBackend(;
+    algorithm::Symbol=:dual_simplex,
+    log_level::Integer=0,
+    perturbation::Integer=50,
+    primal_tolerance::Real=1e-7,
+    dual_tolerance::Real=1e-7,
+    time_limit::Real=-1.0,
+    max_iterations::Integer=-1,
+)
+    alg = _clp_parse_algorithm(algorithm)
+    ll = _clp_parse_nonneg_int(:log_level, log_level)
+    pert = _clp_parse_nonneg_int(:perturbation, perturbation)
+    ptol = _clp_parse_positive_float(:primal_tolerance, primal_tolerance)
+    dtol = _clp_parse_positive_float(:dual_tolerance, dual_tolerance)
+    tl = _clp_parse_time_limit(time_limit)
+    mit = _clp_parse_max_iterations(max_iterations)
+
     backend = ClpBackend(
         C_NULL,
         Cdouble[],
@@ -70,10 +149,32 @@ function ClpBackend()
         Cuchar[],
         false,
         false,
+        alg,
+        ll,
+        log_level != 0,
+        pert,
+        ptol,
+        dtol,
+        tl,
+        mit,
     )
     _clp_empty!(backend)
     finalizer(_clp_finalize!, backend)
     return backend
+end
+
+function _similar_backend(backend::ClpBackend)
+    cloned = ClpBackend(;
+        algorithm=backend.algorithm,
+        log_level=backend.log_level,
+        perturbation=backend.perturbation,
+        primal_tolerance=backend.primal_tolerance,
+        dual_tolerance=backend.dual_tolerance,
+        time_limit=backend.time_limit,
+        max_iterations=backend.max_iterations,
+    )
+    cloned.log_level_set = backend.log_level_set
+    return cloned
 end
 
 Base.unsafe_convert(::Type{Ptr{Cvoid}}, backend::ClpBackend) = backend.inner
@@ -86,13 +187,47 @@ function _clp_finalize!(backend::ClpBackend)
     return nothing
 end
 
+function _clp_apply_max_iterations!(m::Ptr{Cvoid}, max_iterations::Int)
+    limit = max_iterations < 0 ? typemax(Cint) : Cint(min(max_iterations, Int(typemax(Cint))))
+    ccall((:Clp_setMaximumIterations, _CLP_LIB), Cvoid, (Ptr{Cvoid}, Cint), m, limit)
+    return nothing
+end
+
+function _clp_apply_time_limit!(m::Ptr{Cvoid}, time_limit::Float64)
+    val = time_limit < 0.0 ? -1.0 : time_limit
+    ccall((:Clp_setMaximumSeconds, _CLP_LIB), Cvoid, (Ptr{Cvoid}, Cdouble), m, Cdouble(val))
+    return nothing
+end
+
+function _clp_apply_options!(backend::ClpBackend)
+    m = backend.inner
+    m == C_NULL && return nothing
+    ccall((:Clp_setLogLevel, _CLP_LIB), Cvoid, (Ptr{Cvoid}, Cint), m, Cint(backend.log_level))
+    ccall((:Clp_setPerturbation, _CLP_LIB), Cvoid, (Ptr{Cvoid}, Cint), m, Cint(backend.perturbation))
+    ccall(
+        (:Clp_setPrimalTolerance, _CLP_LIB),
+        Cvoid,
+        (Ptr{Cvoid}, Cdouble),
+        m,
+        Cdouble(backend.primal_tolerance),
+    )
+    ccall(
+        (:Clp_setDualTolerance, _CLP_LIB),
+        Cvoid,
+        (Ptr{Cvoid}, Cdouble),
+        m,
+        Cdouble(backend.dual_tolerance),
+    )
+    _clp_apply_time_limit!(m, backend.time_limit)
+    _clp_apply_max_iterations!(m, backend.max_iterations)
+    return nothing
+end
+
 function _clp_empty!(backend::ClpBackend)
     _clp_finalize!(backend)
     backend.inner = ccall((:Clp_newModel, _CLP_LIB), Ptr{Cvoid}, ())
     backend.inner == C_NULL && error("Clp_newModel returned a null model")
-    ccall((:Clp_setLogLevel, _CLP_LIB), Cvoid, (Ptr{Cvoid}, Cint), backend.inner, Cint(0))
-    # Retain the existing perturbation policy and native iteration/time limits.
-    ccall((:Clp_setPerturbation, _CLP_LIB), Cvoid, (Ptr{Cvoid}, Cint), backend.inner, Cint(50))
+    _clp_apply_options!(backend)
     backend.cols_dirty = false
     backend.rows_dirty = false
     backend.solved = false
@@ -100,13 +235,57 @@ function _clp_empty!(backend::ClpBackend)
 end
 
 function backend_set_verbose_flag!(backend::ClpBackend; verbose::Bool)
+    if !backend.log_level_set
+        backend.log_level = verbose ? 1 : 0
+    end
+    backend.inner == C_NULL && return nothing
     ccall(
         (:Clp_setLogLevel, _CLP_LIB),
         Cvoid,
         (Ptr{Cvoid}, Cint),
         backend.inner,
-        verbose ? Cint(1) : Cint(0),
+        Cint(backend.log_level),
     )
+    return nothing
+end
+
+function set_backend_option!(backend::ClpBackend, name::Union{Symbol,AbstractString}, value)
+    opt = name isa Symbol ? name : Symbol(name)
+    m = backend.inner
+    if opt === :algorithm
+        backend.algorithm = _clp_parse_algorithm(value)
+    elseif opt === :log_level
+        val = _clp_parse_nonneg_int(:log_level, value)
+        backend.log_level = val
+        backend.log_level_set = true
+        m != C_NULL && ccall((:Clp_setLogLevel, _CLP_LIB), Cvoid, (Ptr{Cvoid}, Cint), m, Cint(val))
+    elseif opt === :perturbation
+        val = _clp_parse_nonneg_int(:perturbation, value)
+        backend.perturbation = val
+        m != C_NULL && ccall((:Clp_setPerturbation, _CLP_LIB), Cvoid, (Ptr{Cvoid}, Cint), m, Cint(val))
+    elseif opt === :primal_tolerance
+        val = _clp_parse_positive_float(:primal_tolerance, value)
+        backend.primal_tolerance = val
+        m != C_NULL && ccall((:Clp_setPrimalTolerance, _CLP_LIB), Cvoid, (Ptr{Cvoid}, Cdouble), m, Cdouble(val))
+    elseif opt === :dual_tolerance
+        val = _clp_parse_positive_float(:dual_tolerance, value)
+        backend.dual_tolerance = val
+        m != C_NULL && ccall((:Clp_setDualTolerance, _CLP_LIB), Cvoid, (Ptr{Cvoid}, Cdouble), m, Cdouble(val))
+    elseif opt === :time_limit
+        val = _clp_parse_time_limit(value)
+        backend.time_limit = val
+        m != C_NULL && _clp_apply_time_limit!(m, val)
+    elseif opt === :max_iterations
+        val = _clp_parse_max_iterations(value)
+        backend.max_iterations = val
+        m != C_NULL && _clp_apply_max_iterations!(m, val)
+    else
+        throw(
+            ArgumentError(
+                "unknown ClpBackend option $(String(opt)); supported options are :algorithm, :log_level, :perturbation, :primal_tolerance, :dual_tolerance, :time_limit, :max_iterations",
+            ),
+        )
+    end
     return nothing
 end
 
@@ -138,38 +317,7 @@ function initialize!(
     backend.ru=arrays.row_upper
 
     _clp_empty!(backend)
-    a_start, a_index, a_value = backend.a_start, backend.a_index, backend.a_value
-    cl, cu, cc, rl, ru = backend.cl, backend.cu, backend.cc, backend.rl, backend.ru
-    GC.@preserve a_start a_index a_value cl cu cc rl ru begin
-        ccall(
-            (:Clp_loadProblem, _CLP_LIB),
-            Cvoid,
-            (
-                Ptr{Cvoid},
-                Cint,
-                Cint,
-                Ptr{Cint},
-                Ptr{Cint},
-                Ptr{Cdouble},
-                Ptr{Cdouble},
-                Ptr{Cdouble},
-                Ptr{Cdouble},
-                Ptr{Cdouble},
-                Ptr{Cdouble},
-            ),
-            backend.inner,
-            Cint(num_col),
-            Cint(num_row),
-            a_start,
-            a_index,
-            a_value,
-            cl,
-            cu,
-            cc,
-            rl,
-            ru,
-        )
-    end
+    _clp_load_problem!(backend, num_col, num_row)
     sense = objective.op === :max ? -1.0 : 1.0
     ccall((:Clp_setObjSense, _CLP_LIB), Cvoid, (Ptr{Cvoid}, Cdouble), backend.inner, sense)
 
@@ -299,6 +447,58 @@ function _clp_proven_optimal(backend::ClpBackend)
     return !(2 <= secondary <= 4)
 end
 
+function _clp_stopped_by_limit(backend::ClpBackend)
+    return ccall((:Clp_status, _CLP_LIB), Cint, (Ptr{Cvoid},), backend.inner) == Cint(3)
+end
+
+function _clp_failure_status(backend::ClpBackend)
+    if _clp_stopped_by_limit(backend)
+        secondary = ccall((:Clp_secondaryStatus, _CLP_LIB), Cint, (Ptr{Cvoid},), backend.inner)
+        secondary == Cint(9) && return :time_limit
+        hit = ccall((:Clp_hitMaximumIterations, _CLP_LIB), Cint, (Ptr{Cvoid},), backend.inner)
+        hit != Cint(0) && return :iteration_limit
+        return :other_error
+    end
+    return :infeasible
+end
+
+function _clp_load_problem!(backend::ClpBackend, num_col::Int, num_row::Int)
+    a_start, a_index, a_value = backend.a_start, backend.a_index, backend.a_value
+    cl, cu, cc, rl, ru = backend.cl, backend.cu, backend.cc, backend.rl, backend.ru
+    GC.@preserve a_start a_index a_value cl cu cc rl ru begin
+        ccall(
+            (:Clp_loadProblem, _CLP_LIB),
+            Cvoid,
+            (
+                Ptr{Cvoid},
+                Cint,
+                Cint,
+                Ptr{Cint},
+                Ptr{Cint},
+                Ptr{Cdouble},
+                Ptr{Cdouble},
+                Ptr{Cdouble},
+                Ptr{Cdouble},
+                Ptr{Cdouble},
+                Ptr{Cdouble},
+            ),
+            backend.inner,
+            Cint(num_col),
+            Cint(num_row),
+            a_start,
+            a_index,
+            a_value,
+            cl,
+            cu,
+            cc,
+            rl,
+            ru,
+        )
+    end
+    _clp_apply_options!(backend)
+    return nothing
+end
+
 function backend_solve!(
     backend::ClpBackend,
     variable_blocks::Vector{_BackendVariableBlock},
@@ -308,27 +508,46 @@ function backend_solve!(
 )
     _clp_flush_col_bounds!(backend)
     _clp_flush_row_bounds!(backend)
+    # Clp_setMaximumSeconds stores an absolute CPU deadline; re-arm per solve when enabled.
+    backend.time_limit >= 0.0 && _clp_apply_time_limit!(backend.inner, backend.time_limit)
 
     optimal = false
-    if backend.solved
-        # Reoptimize the existing native LP with its current basis.
-        ccall((:Clp_dual, _CLP_LIB), Cint, (Ptr{Cvoid}, Cint), backend.inner, Cint(0))
-        optimal = _clp_proven_optimal(backend)
-        if !optimal
-            # Retry the initial solve on the current matrix after a failed warm solve.
+    alg = backend.algorithm
+    if alg === :dual_simplex
+        if backend.solved
+            # Reoptimize the existing native LP with its current basis.
+            ccall((:Clp_dual, _CLP_LIB), Cint, (Ptr{Cvoid}, Cint), backend.inner, Cint(0))
+            optimal = _clp_proven_optimal(backend)
+            if !optimal && !_clp_stopped_by_limit(backend)
+                # Retry the initial solve on the current matrix after a failed warm solve.
+                ccall((:Clp_initialSolve, _CLP_LIB), Cint, (Ptr{Cvoid},), backend.inner)
+                optimal = _clp_proven_optimal(backend)
+            end
+        else
             ccall((:Clp_initialSolve, _CLP_LIB), Cint, (Ptr{Cvoid},), backend.inner)
-            optimal =
-                ccall((:Clp_isProvenOptimal, _CLP_LIB), Cint, (Ptr{Cvoid},), backend.inner) != 0
+            optimal = _clp_proven_optimal(backend)
         end
-    else
-        ccall((:Clp_initialSolve, _CLP_LIB), Cint, (Ptr{Cvoid},), backend.inner)
-        optimal = ccall((:Clp_isProvenOptimal, _CLP_LIB), Cint, (Ptr{Cvoid},), backend.inner) != 0
+    elseif alg === :primal_simplex
+        if backend.solved
+            ccall((:Clp_primal, _CLP_LIB), Cint, (Ptr{Cvoid}, Cint), backend.inner, Cint(0))
+            optimal = _clp_proven_optimal(backend)
+            if !optimal && !_clp_stopped_by_limit(backend)
+                ccall((:Clp_initialPrimalSolve, _CLP_LIB), Cint, (Ptr{Cvoid},), backend.inner)
+                optimal = _clp_proven_optimal(backend)
+            end
+        else
+            ccall((:Clp_initialPrimalSolve, _CLP_LIB), Cint, (Ptr{Cvoid},), backend.inner)
+            optimal = _clp_proven_optimal(backend)
+        end
+    elseif alg === :barrier
+        ccall((:Clp_initialBarrierSolve, _CLP_LIB), Cint, (Ptr{Cvoid},), backend.inner)
+        optimal = _clp_proven_optimal(backend)
     end
 
     if !optimal
         backend.solved = false
         backend.has_saved_basis = false
-        backend.status = :infeasible
+        backend.status = _clp_failure_status(backend)
         backend.objective_value = NaN
         return false, NaN
     end
@@ -433,38 +652,7 @@ function _clp_reload!(backend::ClpBackend)
     _clp_empty!(backend)
     num_col = length(backend.cl)
     num_row = length(backend.rl)
-    a_start, a_index, a_value = backend.a_start, backend.a_index, backend.a_value
-    cl, cu, cc, rl, ru = backend.cl, backend.cu, backend.cc, backend.rl, backend.ru
-    GC.@preserve a_start a_index a_value cl cu cc rl ru begin
-        ccall(
-            (:Clp_loadProblem, _CLP_LIB),
-            Cvoid,
-            (
-                Ptr{Cvoid},
-                Cint,
-                Cint,
-                Ptr{Cint},
-                Ptr{Cint},
-                Ptr{Cdouble},
-                Ptr{Cdouble},
-                Ptr{Cdouble},
-                Ptr{Cdouble},
-                Ptr{Cdouble},
-                Ptr{Cdouble},
-            ),
-            backend.inner,
-            Cint(num_col),
-            Cint(num_row),
-            a_start,
-            a_index,
-            a_value,
-            cl,
-            cu,
-            cc,
-            rl,
-            ru,
-        )
-    end
+    _clp_load_problem!(backend, num_col, num_row)
     ccall(
         (:Clp_setObjSense, _CLP_LIB), Cvoid, (Ptr{Cvoid}, Cdouble), backend.inner, objective_sense
     )

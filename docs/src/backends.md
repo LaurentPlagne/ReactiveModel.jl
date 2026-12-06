@@ -41,8 +41,50 @@ clp_value = objective_value(clp_problem, point)
 ```
 
 `HiGHSBackend` forwards keyword arguments as native HiGHS options (for example
-`time_limit=10.0`, `presolve="off"`, `output_flag=false`) and preserves them
-across `similar(problem)`. `ClpBackend()` currently takes no option keywords.
+`time_limit=10.0`, `presolve="off"`, `output_flag=false`), and `ClpBackend`
+exposes native Clp options (`algorithm`, `primal_tolerance`, `dual_tolerance`,
+`perturbation`, `time_limit`, `max_iterations`, `log_level`). Both preserve
+configured options across [`rebuild!`](@ref) and `similar(problem)`.
+
+## Solver options and interior-point methods
+
+Both included backends accept solver options at construction time—preserved by
+`rebuild!` and `similar(problem)` and fully compatible with `juliac --trim=safe`:
+
+- **`HiGHSBackend(; kwargs...)`**: forwards any native HiGHS option after
+  applying RM's defaults (`solver="simplex"`, `parallel="off"`,
+  `simplex_max_concurrency=1`, `output_flag=false`). For interior-point or
+  first-order solves, pass `solver="ipm"` (with `run_crossover="on"` to obtain a
+  simplex basis or `run_crossover="off"` for a centered interior-point solution
+  without crossover), `ipm_optimality_tolerance=1e-8`, `solver="pdlp"`,
+  `time_limit=10.0`, `presolve="on"`, etc.
+- **`ClpBackend(; algorithm=:dual_simplex, primal_tolerance=1e-7, dual_tolerance=1e-7, perturbation=50, time_limit=-1.0, max_iterations=-1, log_level=0)`**:
+  supports `algorithm = :dual_simplex`, `:primal_simplex`, or `:barrier`.
+
+Use [`set_backend_option!`](@ref) to change options at runtime—for instance,
+solving an initial point with HiGHS's interior-point method + crossover and then
+switching to simplex so subsequent solves warm-start from the crossover basis:
+
+```@example backend_choice
+ipm_prob = LinearProblem(
+    shared,
+    (minimum=3.0,);
+    backend=HiGHSBackend(solver="ipm", run_crossover="on"),
+)
+solve(ipm_prob, (minimum=3.0,))
+
+# Switch to simplex to warm-start from the crossover basis on subsequent points
+set_backend_option!(ipm_prob, :solver, "simplex")
+@assert isapprox(objective_value(ipm_prob, (minimum=4.5,)), 9.0)
+
+clp_barrier = LinearProblem(
+    shared,
+    (minimum=3.0,);
+    backend=ClpBackend(algorithm=:barrier),
+)
+@assert isapprox(objective_value(clp_barrier, (minimum=3.0,)), 6.0)
+nothing # hide
+```
 
 ## Optional extension notes
 

@@ -45,6 +45,12 @@ Highs_getObjectiveValue(highs) =
 Highs_setStringOptionValue(highs, option, value) =
     ccall((:Highs_setStringOptionValue, libhighs), Cint,
           (Ptr{Cvoid}, Cstring, Cstring), highs, option, value)
+Highs_getStringOptionValue(highs, option, value) =
+    ccall((:Highs_getStringOptionValue, libhighs), Cint,
+          (Ptr{Cvoid}, Cstring, Ptr{UInt8}), highs, option, value)
+Highs_getIntInfoValue(highs, info, value) =
+    ccall((:Highs_getIntInfoValue, libhighs), Cint,
+          (Ptr{Cvoid}, Cstring, Ptr{Cint}), highs, info, value)
 
 function Highs_passLp(highs, ncol, nrow, nnz, format, sense, offset,
                       cost, lower, upper, row_lower, row_upper, start, index, value)

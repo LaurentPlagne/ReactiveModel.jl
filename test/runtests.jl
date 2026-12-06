@@ -908,6 +908,7 @@ end
 end
 
 include("test_clp_backend.jl")
+include("test_backend_options.jl")
 if Base.find_package("ClpJL") !== nothing
     include("test_clpjl.jl")
 else

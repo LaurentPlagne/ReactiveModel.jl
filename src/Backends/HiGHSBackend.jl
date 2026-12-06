@@ -12,8 +12,10 @@ Neither `HiGHS.jl` nor MathOptInterface is loaded by this backend. Keywords
 are native HiGHS options, for example `time_limit=10.0` or `presolve="off"`.
 RM records successfully applied option values in a concrete string-pair vector
 so an independent problem created by `similar` retains that configuration.
-RM's initialization policy still selects sequential simplex and logging options;
-native calls made outside RM are not tracked in this configuration record.
+RM initializes internal defaults (`solver="simplex"`, `parallel="off"`,
+`log_to_console=false`, `simplex_max_concurrency=1`, `output_flag=false`)
+before applying user overrides on top; native calls made outside RM are not
+tracked in this configuration record.
 """
 mutable struct HiGHSBackend <: AbstractBackend
     inner::Ptr{Cvoid}
@@ -35,6 +37,7 @@ mutable struct HiGHSBackend <: AbstractBackend
     objective_value::Float64
     status::Symbol
     options::Vector{Pair{String,String}}
+    uses_non_simplex::Bool
 end
 
 function HiGHSBackend(; kwargs...)
@@ -64,15 +67,15 @@ function HiGHSBackend(; kwargs...)
         NaN,
         :not_solved,
         Pair{String,String}[],
+        false,
     )
     finalizer(_highs_finalize!, backend)
-    # HiGHS shares its scheduler between instances, including JuMP models.
-    # Enforcing a different thread count here causes Highs_run to fail after a JuMP MILP.
-    # The simplex remains sequential via `parallel=off` below.
+    # Apply internal initialization defaults without adding them to `backend.options`,
+    # then apply user keyword overrides so `backend_set_verbose_flag!` preserves them.
     try
-        _highs_set_option!(backend, "output_flag", false)
+        _highs_apply_defaults!(backend; verbose=false)
         for (name, value) in pairs(kwargs)
-            _highs_set_option!(backend, String(name), value)
+            set_backend_option!(backend, name, value)
         end
     catch
         _highs_finalize!(backend)
@@ -98,24 +101,53 @@ function _highs_check_status(status, context::AbstractString)
     return nothing
 end
 
-function _highs_set_option!(backend::HiGHSBackend, name::AbstractString, value)
+_highs_is_non_simplex(val::AbstractString) = val != "simplex" && val != "choose"
+
+function _highs_set_raw_option!(backend::HiGHSBackend, name::AbstractString, value)
+    backend.inner == C_NULL && error("HiGHSBackend has been finalized")
     # Let HiGHS parse the value according to the option's native type. This
     # preserves, for example, time_limit=10 as well as time_limit=10.0.
     status = _HiGHSCAPI.Highs_setStringOptionValue(backend, name, string(value))
     _highs_check_status(status, "HiGHS option $name=$value")
-    setting=String(name)=>string(value)
-    index=findfirst(pair->pair.first==name, backend.options)
-    if index===nothing
+    return nothing
+end
+
+function _highs_apply_defaults!(backend::HiGHSBackend; verbose::Bool)
+    # HiGHS shares its scheduler between instances, including JuMP models.
+    # Enforcing a different thread count here causes Highs_run to fail after a JuMP MILP.
+    # The solver defaults to sequential simplex unless overridden in `backend.options`.
+    _highs_set_raw_option!(backend, "parallel", "off")
+    _highs_set_raw_option!(backend, "solver", "simplex")
+    _highs_set_raw_option!(backend, "log_to_console", false)
+    _highs_set_raw_option!(backend, "simplex_max_concurrency", 1)
+    _highs_set_raw_option!(backend, "output_flag", verbose)
+    return nothing
+end
+
+function _highs_set_option!(backend::HiGHSBackend, name::AbstractString, value)
+    sval = string(value)
+    _highs_set_raw_option!(backend, name, sval)
+    setting = String(name) => sval
+    index = findfirst(pair -> pair.first == name, backend.options)
+    if index === nothing
         push!(backend.options, setting)
     else
-        backend.options[index]=setting
+        backend.options[index] = setting
     end
+    if name == "solver"
+        backend.uses_non_simplex = _highs_is_non_simplex(sval)
+    end
+    return nothing
+end
+
+function set_backend_option!(backend::HiGHSBackend, name::Union{Symbol,AbstractString}, value)
+    _highs_set_option!(backend, String(name), value)
     return nothing
 end
 
 """Clone native option values set through RM, without copying a model or basis."""
 function _similar_backend(backend::HiGHSBackend)
-    cloned=HiGHSBackend()
+    cloned = HiGHSBackend()
     try
         for (name, value) in backend.options
             _highs_set_option!(cloned, name, value)
@@ -128,11 +160,14 @@ function _similar_backend(backend::HiGHSBackend)
 end
 
 function backend_set_verbose_flag!(backend::HiGHSBackend; verbose::Bool)
-    _highs_set_option!(backend, "parallel", "off")
-    _highs_set_option!(backend, "solver", "simplex")
-    _highs_set_option!(backend, "log_to_console", false)
-    _highs_set_option!(backend, "simplex_max_concurrency", 1)
-    _highs_set_option!(backend, "output_flag", verbose)
+    _highs_apply_defaults!(backend; verbose)
+    backend.uses_non_simplex = false
+    for (name, value) in backend.options
+        _highs_set_raw_option!(backend, name, value)
+        if name == "solver"
+            backend.uses_non_simplex = _highs_is_non_simplex(value)
+        end
+    end
     return nothing
 end
 
@@ -331,7 +366,7 @@ function backend_solve!(
         run_status = _HiGHSCAPI.Highs_run(backend)
         model_status = _HiGHSCAPI.Highs_getModelStatus(backend)
     end
-    if run_status != _HiGHSCAPI.kHighsStatusOk ||
+    if run_status == _HiGHSCAPI.kHighsStatusError ||
         model_status != _HiGHSCAPI.kHighsModelStatusOptimal
         if get(task_local_storage(), :reactivemodel_diag_highs, false)
             lp_path = joinpath(tempdir(), "reactivemodel-highs-$(getpid())-$(time_ns()).lp")
