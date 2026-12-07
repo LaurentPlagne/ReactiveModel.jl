@@ -11,7 +11,9 @@ ReactiveModel provides two execution modes controlled at compile time via
 - **`"dev"` (default)**: uses homogeneous family vectors and direct Julia
   dispatch so interactive sessions, `Revise`, stacktraces and debuggers stay
   fast and lightweight while validating the exact same mathematical, key-type
-  and `isbits` contracts.
+  and `isbits` contracts. Because per-key dispatch is not specialized, large
+  simulations with thousands of repeated updates typically run **~2× slower in
+  steady state**, so `"dev"` should not be left enabled in production.
 - **`"trim_safe"`**: retains concrete model families, callbacks and bounded
   update plans inside a static `@cfunction` execution boundary so every callback
   method remains statically reachable for `juliac --trim=safe` and warm loops
@@ -58,11 +60,17 @@ workload checks:
   study data through the execution adapter;
 - five distinct result key types and retained family snapshots.
 
-This validation uses **HiGHSBackend**, Julia **1.13.2**, JuliaC **0.3.9**, on
-**macOS aarch64**. It establishes compatibility for these application paths and
-versions. Other backends, platforms, Julia versions, and application callbacks
-need their own compilation and execution checks. The unit tests also exercise
-the continuous workload with Clp in normal Julia execution.
+This validation covers **both `HiGHSBackend` and `ClpBackend`** end-to-end on
+**Julia 1.13.2** and **JuliaC 0.3.9** (**macOS aarch64**), including single
+`@model` definitions with more than 35 families, `merge` + `compose_objectives`
+assemblies of 12 submodels and 96 constraint families, and all public
+introspection and view APIs (`primal_values`, `variable_bounds_values`,
+`variable_block_names`, `constraint_block_names`, `invalidate!`, and `close`).
+Other backends, platforms, Julia versions, and application callbacks need their
+own compilation and execution checks. Notably, `ReactiveModel` depends only on
+`HiGHS_jll` and `Clp_jll` **without loading `MathOptInterface`**, avoiding
+transitive dependencies such as `CodecBzip2` / `Bzip2_jll` whose `__init__`
+hook is not trim-safe.
 Read [design and compilation](design.md) and the
 [client compilation diagnostic](../compilation-results.md) for specialization costs.
 
@@ -118,9 +126,34 @@ new numerical generation with the same family types. Changing the schema of
 families can require a different compiled construction path.
 
 Scalar `primal`, `dual`, and `activity` queries read current numerical buffers
-without materializing collections. Accessing `solution.variables` or
-`solution.constraints` builds a typed snapshot collection on demand. The
-`Solution` object itself remains a live view, reused by later solves.
+without materializing collections, and [`primal_values`](@ref) /
+[`variable_bounds_values`](@ref) expose zero-allocation contiguous views.
+Accessing `solution.variables` or `solution.constraints` builds a typed
+snapshot collection on demand. The `Solution` object itself remains a live
+view, reused by later solves.
+
+Keep the **family schema fixed** at compile time and toggle optional blocks
+with a runtime-empty iteration range instead of pushing families into a
+`Vector{Pair{Symbol,Any}}`:
+
+```julia
+@model PlantWithOptionalRamps(data, point) begin
+    @variable prod[t in 1:data.T] in [0.0, data.cap[t]]
+    @constraint ramp[t in 1:(data.enable_ramp ? data.T - 1 : 0)] begin
+        prod[t + 1] - prod[t] <= data.max_ramp
+    end
+    @objective Min sum(data.cost[t] * prod[t] for t in 1:data.T)
+end
+```
+
+!!! warning "Julia 1.13 & JuliaC 0.3.9 pitfalls in application code"
+    1. **`Base.deepcopy` is not trim-safe**: write typed copy constructors for
+       application data structures, and use `similar(problem)` to clone
+       independent solver workspaces.
+    2. **`Threads.@spawn` capturing a `Union`-typed variable**: the generated
+       closure is neither verified nor compiled by JuliaC and fails at runtime
+       with `MethodError`; pass the value as an explicit argument to a barrier
+       function instead.
 
 ## Integer and binary variables
 
@@ -151,7 +184,10 @@ solution = solve(problem, (minimum=1.5,))
 The objective is `5.0`: two integer units at `2.0` each and the binary variable
 at `1.0`. With continuous domains, that formulation would have a fractional
 solution. The domain must stay fixed across solves; parameter-dependent bounds
-can still change. Clp rejects integer and binary domains explicitly.
+can still change. `ClpBackend` rejects non-empty `:integer` and `:binary`
+families, yet **accepts empty (`1:0`) integer/binary families**, allowing a
+single family schema to be shared between LP (`ClpBackend`) and MILP
+(`HiGHSBackend`) runs.
 
 MILP solutions do not have LP row duals; HiGHS stores `NaN` in those result
 buffers. Claims about reusing a simplex basis or interpreting LP dual values do

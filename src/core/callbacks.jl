@@ -95,6 +95,7 @@ struct _UpdateState{P}
     previous::Base.RefValue{Parameters{P}}
     current::Base.RefValue{Parameters{P}}
     changed::Base.RefValue{Bool}
+    force_full::Base.RefValue{Bool}
     safety::_UpdateSafety
 end
 
@@ -139,14 +140,23 @@ _map_family_group(::typeof(identity), blocks::Tuple) = blocks
     return map(f, blocks)
 end
 
+@generated function _tuple_head8(blocks::Tuple)
+    return Expr(:tuple, [:(getfield(blocks, $i)) for i in 1:8]...)
+end
+
+@generated function _tuple_tail8(blocks::Tuple)
+    n = fieldcount(blocks)
+    return Expr(:tuple, [:(getfield(blocks, $i)) for i in 9:n]...)
+end
+
 @noinline function _family_plan(f::F, blocks::Tuple) where {F}
     if length(blocks)<=8
         return _FamilyPlan(_map_family_group(f, blocks), _EmptyFamilyPlan())
     end
-    head = _map_family_group(f, ntuple(i->getfield(blocks, i), Val(8)))
+    head = _map_family_group(f, _tuple_head8(blocks))
     # Factories share their index/offset counters across groups. Finish the head
     # before recursing so block order, including empty families, stays unchanged.
-    tail = _family_plan(f, ntuple(i->getfield(blocks, i+8), Val(length(blocks)-8)))
+    tail = _family_plan(f, _tuple_tail8(blocks))
     return _FamilyPlan(head, tail)
 end
 Base.length(::_EmptyFamilyPlan) = 0
@@ -183,8 +193,8 @@ _foreach_family(f, ::Tuple{}) = nothing
     if length(blocks)<=8
         _foreach_small(f, blocks)
     else
-        _foreach_small(f, ntuple(i->getfield(blocks, i), Val(8)))
-        _foreach_family(f, ntuple(i->getfield(blocks, i+8), Val(length(blocks)-8)))
+        _foreach_small(f, _tuple_head8(blocks))
+        _foreach_family(f, _tuple_tail8(blocks))
     end
     return nothing
 end
@@ -226,8 +236,8 @@ end
     if length(fragments) <= 8
         return _any_objective_changed_small(fragments, old, new)
     end
-    return _any_objective_changed_small(ntuple(i -> getfield(fragments, i), Val(8)), old, new) ||
-           _any_objective_changed(ntuple(i -> getfield(fragments, i + 8), Val(length(fragments) - 8)), old, new)
+    return _any_objective_changed_small(_tuple_head8(fragments), old, new) ||
+           _any_objective_changed(_tuple_tail8(fragments), old, new)
 end
 
 function has_changed(objective::_CompositeObjective, old::P, new::P) where {P}

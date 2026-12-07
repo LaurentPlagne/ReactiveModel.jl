@@ -759,18 +759,16 @@ function _build_model_expr(
             ],
         ),
     )
-    push!(
-        emitted_code,
-        _function_with_lnn(
-            :($model_name($data_sym; mode=ReactiveModel._default_mode_val())),
-            source,
-            Any[
-                :(return ReactiveModel._instantiate_dsl_model(
-                    $model_identity, $data_sym, ReactiveModel._normalize_mode(mode)
-                )),
-            ],
-        ),
+    model_fn = _function_with_lnn(
+        :($model_name($data_sym; mode=ReactiveModel._default_mode_val())),
+        source,
+        Any[
+            :(return ReactiveModel._instantiate_dsl_model(
+                $model_identity, $data_sym, ReactiveModel._normalize_mode(mode)
+            )),
+        ],
     )
+    push!(emitted_code, Expr(:macrocall, GlobalRef(Core, Symbol("@__doc__")), source, model_fn))
 
     return Expr(:block, emitted_code...)
 end

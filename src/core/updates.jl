@@ -113,7 +113,7 @@ end
     previous = updates.previous[]
     current = updates.current[]
     predicted = has_changed(block.variable, previous.value, current.value)
-    (updates.safety.enabled || predicted) || return nothing
+    (updates.safety.enabled || updates.force_full[] || predicted) || return nothing
     numerical_change = false
     scratch = u.scratch
     empty!(scratch.columns)
@@ -183,7 +183,8 @@ end
     lhs_changed = lhs_has_changed(block.constraint, previous.value, current.value)
     rhs_changed = rhs_has_changed(block.constraint, previous.value, current.value)
     safe = updates.safety.enabled
-    (safe || lhs_changed || rhs_changed) || return nothing
+    force = updates.force_full[]
+    (safe || force || lhs_changed || rhs_changed) || return nothing
     numerical_lhs_change = false
     numerical_rhs_change = false
     emit = u.scratch.emitter
@@ -191,7 +192,7 @@ end
     empty!(changed_rows)
     for (i, key) in enumerate(block.keys)
         row = first_row + i - 1
-        if safe || lhs_changed
+        if safe || force || lhs_changed
             empty!(emit.coefficients)
             lhs_terms!(block.constraint, emit, u.data, current.value, key)
             numerical_lhs_change |= _apply_matrix_row!(
@@ -204,7 +205,7 @@ end
             )
         end
 
-        if safe || rhs_changed
+        if safe || force || rhs_changed
             rhs = Float64(rhs_value(block.constraint, u.data, current.value, key))
             if !isequal(rhs, u.row_rhs[row])
                 backend_constraint = backend_block.constraints[i]
@@ -261,7 +262,7 @@ end
     previous = updates.previous[]
     current = updates.current[]
     predicted = has_changed(objective.objective, previous.value, current.value)
-    (updates.safety.enabled || predicted) || return nothing
+    (updates.safety.enabled || updates.force_full[] || predicted) || return nothing
     numerical_change = false
     emit = u.scratch.emitter
     empty!(emit.coefficients)
@@ -306,7 +307,9 @@ end
 
 function _direct_numerical_updates(
     const_data::ConstData, workspace::Workspace, parameters::Parameters{P};
-    state::_UpdateState{P}=_UpdateState(Ref(parameters), Ref(parameters), Ref(false), workspace.update_safety),
+    state::_UpdateState{P}=_UpdateState(
+        Ref(parameters), Ref(parameters), Ref(false), Ref(false), workspace.update_safety
+    ),
 ) where {P}
     return _make_numerical_updates(const_data, workspace, state)
 end
@@ -352,6 +355,10 @@ function _update_backend!(
     state.previous[] = old
     state.current[] = new
     state.changed[] = false
-    _execute(updates, _EXEC_UPDATE)
+    try
+        _execute(updates, _EXEC_UPDATE)
+    finally
+        state.force_full[] = false
+    end
     return state.changed[]
 end

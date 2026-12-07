@@ -444,6 +444,49 @@ function verify_numeric_bounds(n::Int)
     return objective_value(compact,nothing)==Float64(n*n)
 end
 
+"""Documented AOT test model."""
+@model DocumentedTrimModel(data, point) begin
+    @variable x in [0.0, data.cap]
+    @constraint floor x >= point.rhs
+    @objective Min x
+end
+
+@model OptionalTrimMipModel(data, point) begin
+    @variable y[i in 1:data.n_int] in [0.0, 4.0] domain=:integer
+    @variable x[i in 1:2] in [0.0, 10.0]
+    @constraint cap x[1] + x[2] >= point.rhs
+    @objective Min x[1] + 2.0 * x[2] + sum(y[i] for i in 1:data.n_int)
+end
+
+@model TrimInvalidateModel(data, point) begin
+    @variable x[i in 1:data.n] in [0.0, point.limit]
+    @constraint floor[i in 1:data.n] x[i] >= data.rhs_ref[] update_when false
+    @constraint total sum(x[i] for i in 1:data.n) <= 100.0
+    @objective Min sum(data.cost[i] * x[i] for i in 1:data.n)
+end
+
+let
+    stmts = Any[:(@variable x[i in 1:data.n] in [0.0, point.limit])]
+    for j in 1:35
+        cname = Symbol(:c, j)
+        push!(stmts, :(@constraint $cname[i in 1:data.n] x[i] >= point.rhs + $(0.01 * j)))
+    end
+    push!(stmts, :(@objective Min sum(x[i] for i in 1:data.n)))
+    @eval @model LargeSingleTrimModel(data, point) $(Expr(:block, stmts...))
+end
+
+for m in 1:12
+    mname = Symbol(:TrimSubModel_, m)
+    vname = Symbol(:sv_, m)
+    stmts = Any[:(@variable $vname[k in 1:data.k] in [0.0, point.limit])]
+    for j in 1:8
+        cname = Symbol(:sc_, m, :_, j)
+        push!(stmts, :(@constraint $cname[k in 1:data.k] $vname[k] >= point.rhs + $(0.01 * (m + j))))
+    end
+    push!(stmts, :(@objective Min sum($(Float64(m)) * $vname[k] for k in 1:data.k)))
+    @eval @model $mname(data, point) $(Expr(:block, stmts...))
+end
+
 function verify_backend_options(n::Int)
     p = (a=1.0, rhs=1.0, cost=2.0, extra=0.0)
     q = (a=2.0, rhs=3.0, cost=4.0, extra=1.0)
@@ -454,7 +497,7 @@ function verify_backend_options(n::Int)
     clone_h = similar(lp_h)
     isapprox(objective_value(clone_h, q), 6.0n) || return false
 
-    lp_c = lp_problem(n; backend=ClpBackend(algorithm=:primal_simplex))
+    lp_c = lp_problem(n; backend=ClpBackend(algorithm=:primal_simplex, accept_scaled_optimum=true))
     isapprox(objective_value(lp_c, p), 2.0n) || return false
     set_backend_option!(lp_c, :algorithm, :barrier)
     isapprox(objective_value(lp_c, q), 6.0n) || return false
@@ -462,6 +505,78 @@ function verify_backend_options(n::Int)
     isapprox(objective_value(lp_c, p), 2.0n) || return false
     clone_c = similar(lp_c)
     return isapprox(objective_value(clone_c, q), 6.0n)
+end
+
+function verify_client_feedback_aot(n::Int)
+    doc_lp = LinearProblem(ConstData(DocumentedTrimModel((cap=10.0,)), (cap=10.0,)), (rhs=2.0,))
+    objective_value(doc_lp, (rhs=2.0,)) == 2.0 || return false
+
+    # 35-constraint single @model
+    d_single = (n=n,)
+    p_s = (limit=10.0, rhs=1.0)
+    lp_35 = LinearProblem(ConstData(LargeSingleTrimModel(d_single), d_single), p_s)
+    length(constraint_block_names(lp_35)) == 35 || return false
+    isapprox(objective_value(lp_35, p_s), n * 1.35) || return false
+
+    # 12-submodel merge + compose_objectives totaling 96 constraint families (>84)
+    d_m = (k=2,)
+    s1 = TrimSubModel_1(d_m); s2 = TrimSubModel_2(d_m); s3 = TrimSubModel_3(d_m)
+    s4 = TrimSubModel_4(d_m); s5 = TrimSubModel_5(d_m); s6 = TrimSubModel_6(d_m)
+    s7 = TrimSubModel_7(d_m); s8 = TrimSubModel_8(d_m); s9 = TrimSubModel_9(d_m)
+    s10 = TrimSubModel_10(d_m); s11 = TrimSubModel_11(d_m); s12 = TrimSubModel_12(d_m)
+    merged_vars = merge(
+        s1.variables, s2.variables, s3.variables, s4.variables, s5.variables, s6.variables,
+        s7.variables, s8.variables, s9.variables, s10.variables, s11.variables, s12.variables,
+    )
+    merged_ctrs = merge(
+        s1.constraints, s2.constraints, s3.constraints, s4.constraints, s5.constraints, s6.constraints,
+        s7.constraints, s8.constraints, s9.constraints, s10.constraints, s11.constraints, s12.constraints,
+    )
+    merged_obj = compose_objectives(
+        s1.objective, s2.objective, s3.objective, s4.objective, s5.objective, s6.objective,
+        s7.objective, s8.objective, s9.objective, s10.objective, s11.objective, s12.objective,
+    )
+    merged_def = ProblemDefinition(; variables=merged_vars, constraints=merged_ctrs, objective=merged_obj)
+    lp_merged = LinearProblem(ConstData(merged_def, d_m), p_s)
+    length(constraint_block_names(lp_merged)) == 96 || return false
+    length(variable_block_names(lp_merged)) == 12 || return false
+    expected_m = sum(2.0 * Float64(m) * (p_s.rhs + 0.01 * (m + 8)) for m in 1:12)
+    isapprox(objective_value(lp_merged, p_s), expected_m) || return false
+
+    # Empty :integer family on ClpBackend
+    d_mip0 = (n_int=0,)
+    lp_mip0 = LinearProblem(ConstData(OptionalTrimMipModel(d_mip0), d_mip0), (rhs=3.0,); backend=ClpBackend())
+    isapprox(objective_value(lp_mip0, (rhs=3.0,)), 3.0) || return false
+
+    # invalidate!, primal_values, variable_bounds_values, indexing, backend_write_to_file, close
+    d_inv = (n=n, cost=ones(n), rhs_ref=Ref(2.0))
+    lp_inv = LinearProblem(ConstData(TrimInvalidateModel(d_inv), d_inv), (limit=10.0,))
+    variable_column(lp_inv, :x, 1) == 1 || return false
+    constraint_row(lp_inv, :floor, 1) == 1 || return false
+    constraint_row(lp_inv, :total) == n + 1 || return false
+    sol_inv = solve(lp_inv, (limit=10.0,))
+    isapprox(objective_value(sol_inv), 2.0n) || return false
+    pv1 = primal_values(lp_inv, :x)
+    pv2 = primal_values(sol_inv, :x)
+    (length(pv1) == n && isapprox(pv1[1], 2.0) && isapprox(pv2[n], 2.0)) || return false
+    lo, hi = variable_bounds_values(lp_inv, :x)
+    (lo[1] == 0.0 && hi[1] == 10.0) || return false
+
+    d_inv.rhs_ref[] = 3.0
+    invalidate!(lp_inv)
+    isapprox(objective_value(lp_inv, (limit=10.0,)), 3.0n) || return false
+    isapprox(primal_values(lp_inv, :x)[1], 3.0) || return false
+
+    mktempdir() do dir
+        path = joinpath(dir, "trim-export.lp")
+        backend_write_to_file(lp_inv, path)
+        isfile(path) && filesize(path) > 0 || error("missing export file")
+    end
+
+    close(lp_inv)
+    !lp_inv.built || return false
+    isapprox(objective_value(lp_inv, (limit=10.0,)), 3.0n) || return false
+    return true
 end
 
 function verify(n::Int)
@@ -477,7 +592,8 @@ function verify(n::Int)
            verify_numeric_bounds(n) &&
            verify_composed_objective(n) &&
            verify_many_result_keys(n) &&
-           verify_backend_options(n)
+           verify_backend_options(n) &&
+           verify_client_feedback_aot(n)
 end
 
 end # module

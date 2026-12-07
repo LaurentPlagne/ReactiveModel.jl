@@ -529,11 +529,28 @@ data and any private caches must be independent for concurrent solves.
 """
 compose_objectives(a::Objective) = a
 
+@generated function _same_objective_sense(objectives::Tuple)
+    n = fieldcount(objectives)
+    expr = :(true)
+    for i in n:-1:2
+        expr = :(getfield(objectives, $i).sense === sense0 && $expr)
+    end
+    return quote
+        sense0 = getfield(objectives, 1).sense
+        return $expr
+    end
+end
+
+@generated function _unwrap_objectives(objectives::Tuple)
+    n = fieldcount(objectives)
+    return Expr(:tuple, [:(getfield(objectives, $i).objective) for i in 1:n]...)
+end
+
 function compose_objectives(a::Objective, b::Objective, rest::Objective...)
     objectives = (a, b, rest...)
-    all(objective -> objective.sense === a.sense, objectives) ||
+    _same_objective_sense(objectives) ||
         throw(ArgumentError("composed objectives must have the same sense"))
-    return Objective(a.sense, _CompositeObjective(map(objective -> objective.objective, objectives)))
+    return Objective(a.sense, _CompositeObjective(_unwrap_objectives(objectives)))
 end
 
 mutable struct _DevVariableBlock
@@ -750,22 +767,53 @@ function _dev_collection(::Type{ConstraintCollection}, value)
     throw(ArgumentError("constraints must be a NamedTuple or ConstraintCollection"))
 end
 
-function _merge_family_names(a::NamedTuple, b::NamedTuple)
-    for name in keys(a)
-        haskey(b, name) && throw(ArgumentError("duplicate family name $name"))
+@generated function _tuple_cat(a::Tuple, b::Tuple)
+    ea = [:(getfield(a, $i)) for i in 1:fieldcount(a)]
+    eb = [:(getfield(b, $j)) for j in 1:fieldcount(b)]
+    return Expr(:tuple, ea..., eb...)
+end
+
+@generated function _merge_family_names(a::NamedTuple{KA}, b::NamedTuple{KB}) where {KA,KB}
+    for k in KA
+        if k in KB
+            msg = "duplicate family name " * String(k)
+            return :(throw(ArgumentError($msg)))
+        end
     end
-    return merge(a, b)
+    ea = [:(getfield(a, $i)) for i in 1:length(KA)]
+    eb = [:(getfield(b, $j)) for j in 1:length(KB)]
+    names = (KA..., KB...)
+    return :(NamedTuple{$names}(($(ea...), $(eb...))))
+end
+
+@generated function _block_names_tuple(blocks::Tuple)
+    return Expr(:tuple, [:(getfield(blocks, $i).name) for i in 1:fieldcount(blocks)]...)
+end
+
+@generated function _tuple_map_assign(nt::NamedTuple)
+    exprs = [:(_assign_name!(getfield(nt, $(QuoteNode(k))), $(QuoteNode(k)))) for k in fieldnames(nt)]
+    return Expr(:tuple, exprs...)
 end
 
 function Base.merge(
     a::VariableCollection{<:Tuple,<:NamedTuple}, b::VariableCollection{<:Tuple,<:NamedTuple}
 )
-    return VariableCollection((a.blocks..., b.blocks...), _merge_family_names(a.by_name, b.by_name))
+    return VariableCollection(
+        _tuple_cat(a.blocks, b.blocks), _merge_family_names(a.by_name, b.by_name)
+    )
 end
 function Base.merge(a::VariableCollection, b::VariableCollection)
     da = _dev_collection(VariableCollection, a)
     db = _dev_collection(VariableCollection, b)
     return _dev_variable_collection(vcat(da.blocks, db.blocks))
+end
+function Base.merge(
+    a::VariableCollection{<:Tuple,<:NamedTuple},
+    b::VariableCollection{<:Tuple,<:NamedTuple},
+    c::VariableCollection{<:Tuple,<:NamedTuple},
+    rest::VariableCollection{<:Tuple,<:NamedTuple}...,
+)
+    return merge(merge(a, b), c, rest...)
 end
 function Base.merge(
     a::VariableCollection, b::VariableCollection, c::VariableCollection, rest::VariableCollection...
@@ -777,13 +825,21 @@ function Base.merge(
     a::ConstraintCollection{<:Tuple,<:NamedTuple}, b::ConstraintCollection{<:Tuple,<:NamedTuple}
 )
     return ConstraintCollection(
-        (a.blocks..., b.blocks...), _merge_family_names(a.by_name, b.by_name)
+        _tuple_cat(a.blocks, b.blocks), _merge_family_names(a.by_name, b.by_name)
     )
 end
 function Base.merge(a::ConstraintCollection, b::ConstraintCollection)
     da = _dev_collection(ConstraintCollection, a)
     db = _dev_collection(ConstraintCollection, b)
     return _dev_constraint_collection(vcat(da.blocks, db.blocks))
+end
+function Base.merge(
+    a::ConstraintCollection{<:Tuple,<:NamedTuple},
+    b::ConstraintCollection{<:Tuple,<:NamedTuple},
+    c::ConstraintCollection{<:Tuple,<:NamedTuple},
+    rest::ConstraintCollection{<:Tuple,<:NamedTuple}...,
+)
+    return merge(merge(a, b), c, rest...)
 end
 function Base.merge(
     a::ConstraintCollection,
@@ -796,7 +852,7 @@ end
 
 function Base.filter(f::Function, c::ConstraintCollection{<:Tuple,<:NamedTuple})
     blocks = filter(b -> f(b.name), c.blocks)
-    nt = NamedTuple{map(b -> b.name, blocks)}(blocks)
+    nt = NamedTuple{_block_names_tuple(blocks)}(blocks)
     return ConstraintCollection(blocks, nt)
 end
 function Base.filter(f::Function, c::_DevConstraintCollection)
@@ -805,12 +861,12 @@ function Base.filter(f::Function, c::_DevConstraintCollection)
 end
 
 function _collection(::Type{VariableCollection}, nt::NamedTuple)
-    blocks = map((block, name) -> _assign_name!(block, name), values(nt), keys(nt))
+    blocks = _tuple_map_assign(nt)
     return VariableCollection(blocks, nt)
 end
 
 function _collection(::Type{ConstraintCollection}, nt::NamedTuple)
-    blocks = map((block, name) -> _assign_name!(block, name), values(nt), keys(nt))
+    blocks = _tuple_map_assign(nt)
     return ConstraintCollection(blocks, nt)
 end
 

@@ -336,6 +336,7 @@ end
             dual_tolerance=1e-9,
             time_limit=15.0,
             max_iterations=5000,
+            accept_scaled_optimum=true,
         )
         lp_cfg = LinearProblem(cd, p1; backend=b_opts)
         redirect_stdout(devnull) do
@@ -360,12 +361,25 @@ end
         @test clone.backend.dual_tolerance == 1e-9
         @test clone.backend.time_limit == 15.0
         @test clone.backend.max_iterations == 5000
+        @test clone.backend.accept_scaled_optimum
         @test ccall((:Clp_logLevel, RM._CLP_LIB), Cint, (Ptr{Cvoid},), clone.backend.inner) == 1
 
         set_backend_option!(clone, :algorithm, :barrier)
         set_backend_option!(clone, :log_level, 0)
+        set_backend_option!(clone, :accept_scaled_optimum, false)
         @test lp_cfg.backend.algorithm === :primal_simplex
         @test lp_cfg.backend.log_level == 1
+        @test lp_cfg.backend.accept_scaled_optimum
+        @test !clone.backend.accept_scaled_optimum
+
+        # 5b. Accepting scaled-only optima keeps every regular optimum and its value,
+        # for each algorithm and across warm reoptimizations.
+        for alg in (:dual_simplex, :primal_simplex, :barrier)
+            lp_acc = LinearProblem(cd, p1; backend=ClpBackend(algorithm=alg, accept_scaled_optimum=true))
+            for (p, r) in zip((p1, p2, p3), ref_vals)
+                @test objective_value(lp_acc, p) ≈ r.obj atol=1e-6
+            end
+        end
     end
 
     # 6. Argument validation and unsupported fallback
@@ -378,6 +392,8 @@ end
     @test_throws ArgumentError ClpBackend(max_iterations=-2)
 
     cb = ClpBackend()
+    @test !cb.accept_scaled_optimum
+    @test_throws ArgumentError set_backend_option!(cb, :accept_scaled_optimum, 1)
     @test_throws ArgumentError set_backend_option!(cb, :unknown_option, 1)
     @test_throws ArgumentError set_backend_option!(cb, :algorithm, :invalid)
     @test_throws ArgumentError set_backend_option!(cb, :log_level, true)

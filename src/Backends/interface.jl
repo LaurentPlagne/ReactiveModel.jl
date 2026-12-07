@@ -26,6 +26,8 @@ function set_backend_option!(backend::AbstractBackend, name, value)
     throw(ArgumentError("$(typeof(backend)) does not support set_backend_option!"))
 end
 
+Base.close(::AbstractBackend) = nothing
+
 backend_has_duals(::Any) = true
 backend_change_cols_bounds_scratch(::Any) = nothing
 function backend_change_cols_bounds!(backend, indices, lowers, uppers, ::Any)

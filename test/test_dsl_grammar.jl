@@ -35,6 +35,14 @@ bounds_pair(data, point) = (data.lower, point.cap)
     @objective Min free - upper + lower + ranged + pair + helper
 end
 
+# A coefficient times a parenthesized difference of two variables must expand to
+# both terms; an older lowering silently produced an empty row for this form.
+@model ScaledDifference(data, point) begin
+    @variable x[i in 1:2] in [0.0, 10.0]
+    @constraint gap[i in 2:2] point.scale * (x[i - 1] - x[i]) <= data.cap
+    @objective Max x[1] - x[2]
+end
+
 @model ExternalRows(data, point) begin
     @external_variables x
     @constraint cap x <= point.cap
@@ -66,6 +74,18 @@ end
     lp = LinearProblem(ConstData(Names(data), data), p)
     @test objective_value(lp, p) == 2.0
     @test objective_value(lp, (limit=9.0, rhs=4.0)) == 4.0
+end
+
+@testset "Coefficient times a difference of two variables" begin
+    data = (cap=1.0,)
+    for backend in (HiGHSBackend, ClpBackend)
+        lp = LinearProblem(ConstData(ScaledDifference(data), data), (scale=2.0,); backend=backend())
+        # An empty row would leave x[1] - x[2] free up to 10.
+        @test objective_value(lp, (scale=2.0,)) ≈ 0.5
+        # Both coefficients of the row follow the parameter.
+        @test objective_value(lp, (scale=4.0,)) ≈ 0.25
+        @test objective_value(lp, (scale=2.0,)) ≈ 0.5
+    end
 end
 
 @testset "Bounds and external-family composition" begin

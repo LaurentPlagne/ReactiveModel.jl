@@ -10,7 +10,7 @@ automatically when their corresponding solver package is imported.
 | Backend | Load requirement | Domains | Incremental updates | Model export | `juliac --trim=safe` |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `HiGHSBackend()` | Included (`HiGHS_jll`) | `:continuous`, `:integer`, `:binary` | Bounds, RHS, costs, matrix | Yes | Validated (`execution_mode = "trim_safe"`) |
-| `ClpBackend()` | Included (`Clp_jll`) | `:continuous` | Bounds, RHS, costs, matrix | Yes | Supported (C API) |
+| `ClpBackend()` | Included (`Clp_jll`) | `:continuous` (empty `:integer`/`:binary` blocks `1:0` allowed) | Bounds, RHS, costs, matrix | Yes | Validated (`execution_mode = "trim_safe"`) |
 | `TinyHiGHSBackend()` | `using TinyHiGHS` | `:continuous` | Bounds, RHS, costs, matrix | Yes | Standard Julia only (dynamic `Val` in dependency) |
 | `ClpJLBackend()` | `using ClpJL` | `:continuous` | Bounds, RHS, costs (`rebuild!` for matrix) | No (`ArgumentError`) | Standard Julia |
 | `CPLEXBackend()` | `using CPLEX` | `:continuous`, `:integer`, `:binary` | Initial/rebuild import only (`ArgumentError` on deltas) | No (`ArgumentError`) | Standard Julia |
@@ -58,8 +58,13 @@ Both included backends accept solver options at construction time—preserved by
   simplex basis or `run_crossover="off"` for a centered interior-point solution
   without crossover), `ipm_optimality_tolerance=1e-8`, `solver="pdlp"`,
   `time_limit=10.0`, `presolve="on"`, etc.
-- **`ClpBackend(; algorithm=:dual_simplex, primal_tolerance=1e-7, dual_tolerance=1e-7, perturbation=50, time_limit=-1.0, max_iterations=-1, log_level=0)`**:
+- **`ClpBackend(; algorithm=:dual_simplex, primal_tolerance=1e-7, dual_tolerance=1e-7, perturbation=50, time_limit=-1.0, max_iterations=-1, log_level=0, accept_scaled_optimum=false)`**:
   supports `algorithm = :dual_simplex`, `:primal_simplex`, or `:barrier`.
+  By default (`accept_scaled_optimum=false`), Clp optima that hold only on the
+  scaled model with small unscaled infeasibilities (Clp secondary statuses 2–4)
+  are rejected; passing `accept_scaled_optimum=true` accepts them after a cold
+  initial solve or fallback cold retry while continuing to reject them on warm
+  reoptimizations.
 
 Use [`set_backend_option!`](@ref) to change options at runtime—for instance,
 solving an initial point with HiGHS's interior-point method + crossover and then
@@ -85,6 +90,17 @@ clp_barrier = LinearProblem(
 @assert isapprox(objective_value(clp_barrier, (minimum=3.0,)), 6.0)
 nothing # hide
 ```
+
+## Exporting models and releasing native memory
+
+- [`backend_write_to_file(problem, "diag.mps")`](@ref) (also supporting `.lp`
+  on HiGHS) automatically assembles `problem` at its current point if it has not
+  been solved yet; calling `backend_write_to_file(backend, ...)` directly on an
+  uninitialized raw backend throws `ArgumentError`.
+- `close(problem)` (and `close(backend)`) immediately frees native C solver
+  memory (`Clp_deleteModel` / `Highs_destroy`) without waiting for garbage
+  collection. Subsequent `solve` calls transparently rebuild and reinitialize
+  the backend.
 
 ## Optional extension notes
 

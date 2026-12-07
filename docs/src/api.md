@@ -25,6 +25,8 @@ set_execution_mode!
 
 ## Declarative DSL
 
+`@model` supports standard Julia docstrings (`"""...""" @model Foo(data, point) begin ... end`).
+
 ```@docs
 @model
 @coeff
@@ -90,12 +92,16 @@ you need before another solve. Failed solves and rebuilds invalidate live result
 ```@docs
 solve
 rebuild!
+invalidate!
+Base.close(lp::LinearProblem)
 ReactiveModel.objective_value
 termination_status
 is_optimal
 primal
+primal_values
 dual
 activity
+variable_bounds_values
 ReactiveModel.Solution
 ```
 
@@ -105,10 +111,14 @@ ReactiveModel.Solution
 set_coeff!
 iteration_space
 constraint_sense
+variable_block_names
+constraint_block_names
 variable_block_keys
 variable_block_offset
 constraint_block_keys
 constraint_block_offset
+variable_column
+constraint_row
 ReactiveModel.full_type_string
 ```
 
@@ -127,6 +137,7 @@ ClpJLBackend
 CPLEXBackend
 XpressBackend
 set_backend_option!
+backend_write_to_file
 ReactiveModel.backend_status
 ReactiveModel.backend_objective_value
 ReactiveModel.backend_primal_value

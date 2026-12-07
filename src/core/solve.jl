@@ -62,6 +62,7 @@ function _solution(
         lp.backend,
         lp.variable_indices,
         lp.row_coefficients,
+        lp.backend_variable_blocks,
         generation_token,
         generation_token[],
         objective,
@@ -164,7 +165,9 @@ function _prepare_backend!(lp::LinearProblem{C,P,B}, parameters::Parameters{P}) 
             snap = lp.parameter_snapshot
             if snap !== nothing
                 snap_p = snap::Parameters{P}
-                if lp.update_safety.enabled || !isequal(snap_p, parameters)
+                if lp.update_safety.enabled ||
+                    lp.numerical_updates.state.force_full[] ||
+                    !isequal(snap_p, parameters)
                     changed = _update_backend!(lp, snap_p, parameters, lp.backend)
                     if !changed && lp.workspace.last_status !== :not_solved
                         # The same LP as at the previous solved point: reuse its outcome.
@@ -251,4 +254,119 @@ Return the collection of keys for the constraint block `name`.
 """
 function constraint_block_keys(lp::LinearProblem, name::Symbol)
     return _result_layout(lp).constraints.by_name[name].keys
+end
+
+"""
+    invalidate!(lp::LinearProblem) -> lp
+
+Discard the cached solve outcome and force the next solve to reevaluate all
+variable, constraint and objective formulas against the current backend model,
+even if `has_changed` returns `false` or the same parameter point is solved again.
+"""
+function invalidate!(lp::LinearProblem)
+    _invalidate_solution!(lp)
+    lp.workspace.last_status = :not_solved
+    if lp.built
+        lp.numerical_updates.state.force_full[] = true
+    end
+    return lp
+end
+
+"""
+    primal_values(lp::LinearProblem, name::Symbol)
+    primal_values(sol::Solution, name::Symbol)
+
+Return a zero-allocation contiguous view of the solved primal values for the
+variable family `name`.
+"""
+function primal_values(lp::LinearProblem, name::Symbol)
+    (lp.built && lp.workspace.last_status === :optimal) ||
+        throw(ArgumentError("primal_values requires a solved optimal LinearProblem"))
+    idx = _result_layout(lp).variable_block_indices[name]
+    vals = lp.backend_variable_blocks[idx].values
+    return @view vals[1:length(vals)]
+end
+
+function primal_values(sol::Solution, name::Symbol)
+    _check_current(sol)
+    getfield(sol, :termination_status) === :optimal ||
+        throw(ArgumentError("primal_values requires an optimal Solution"))
+    idx = getfield(sol, :layout).variable_block_indices[name]
+    vals = getfield(sol, :backend_variable_blocks)[idx].values
+    return @view vals[1:length(vals)]
+end
+
+"""
+    variable_bounds_values(lp::LinearProblem, name::Symbol) -> (lower_view, upper_view)
+
+Return zero-allocation views of the current `(lower, upper)` bound arrays for
+the variable family `name`. Requires a built problem (`solve` first).
+"""
+function variable_bounds_values(lp::LinearProblem, name::Symbol)
+    lp.built || throw(ArgumentError("LinearProblem is not built yet; call solve first"))
+    idx = _result_layout(lp).variable_block_indices[name]
+    blk = lp.backend_variable_blocks[idx]
+    r = (blk.offset + 1):(blk.offset + length(blk.lower_bounds))
+    return (@view(lp.lower_values[r]), @view(lp.upper_values[r]))
+end
+
+"""
+    variable_column(lp::LinearProblem, name::Symbol, key=nothing) -> Int
+
+Return the 1-based global column index of variable `(name, key)`.
+"""
+function variable_column(lp::LinearProblem, name::Symbol, key=nothing)::Int
+    return _column_position(lp.variable_indices, name, key; normalize=(key === nothing))
+end
+
+"""
+    constraint_row(lp::LinearProblem, name::Symbol, key=nothing) -> Int
+
+Return the 1-based global row index of constraint `(name, key)`.
+"""
+function constraint_row(lp::LinearProblem, name::Symbol, key=nothing)::Int
+    return _family_position(_result_layout(lp).constraints, name, key)
+end
+
+"""
+    variable_block_names(lp::LinearProblem) -> Vector{Symbol}
+
+Return the variable family names in declaration / column order.
+"""
+function variable_block_names(lp::LinearProblem)::Vector{Symbol}
+    return copy(getfield(_result_layout(lp).variables, :names))
+end
+
+"""
+    constraint_block_names(lp::LinearProblem) -> Vector{Symbol}
+
+Return the constraint family names in declaration / row order.
+"""
+function constraint_block_names(lp::LinearProblem)::Vector{Symbol}
+    return copy(getfield(_result_layout(lp).constraints, :names))
+end
+
+"""
+    backend_write_to_file(lp::LinearProblem, filename)
+
+Assemble `lp` at its current parameter point if needed, then export the model
+via `backend_write_to_file(lp.backend, filename)`.
+"""
+function backend_write_to_file(lp::LinearProblem, filename)
+    if !lp.built
+        _build!(lp, lp.numerical_updates.state.current[])
+    end
+    return backend_write_to_file(lp.backend, filename)
+end
+
+"""
+    close(lp::LinearProblem)
+
+Invalidate `lp` and release native solver resources held by its backend.
+Subsequent solves transparently rebuild and reinitialize the backend.
+"""
+function Base.close(lp::LinearProblem)
+    _invalidate_model!(lp)
+    close(lp.backend)
+    return nothing
 end

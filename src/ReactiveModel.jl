@@ -99,7 +99,14 @@ export AbstractBackend,
     constraint_block_keys,
     execution_mode,
     set_execution_mode!,
-    set_backend_option!
+    set_backend_option!,
+    invalidate!,
+    primal_values,
+    variable_bounds_values,
+    variable_column,
+    constraint_row,
+    variable_block_names,
+    constraint_block_names
 
 # Includes follow type dependencies; backend implementations remain optional
 # where their external solver packages are optional. See the design manual.

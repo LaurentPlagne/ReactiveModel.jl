@@ -309,11 +309,12 @@ end
     @nospecialize(prev_val),
     @nospecialize(curr_val),
     safety::_UpdateSafety,
+    force::Bool,
 )
     block = u.block
     backend_block = u.backend_blocks[u.block_index]
     predicted = has_changed(block.variable, prev_val, curr_val)::Bool
-    (safety.enabled || predicted) || return false
+    (safety.enabled || force || predicted) || return false
     numerical_change = false
     scratch = u.scratch
     empty!(scratch.columns)
@@ -343,6 +344,7 @@ end
     @nospecialize(prev_val),
     @nospecialize(curr_val),
     safety::_UpdateSafety,
+    force::Bool,
     changed_ref::Base.RefValue{Bool},
 )
     block = u.block
@@ -351,7 +353,7 @@ end
     lhs_changed = lhs_has_changed(block.constraint, prev_val, curr_val)::Bool
     rhs_changed = rhs_has_changed(block.constraint, prev_val, curr_val)::Bool
     safe = safety.enabled
-    (safe || lhs_changed || rhs_changed) || return false
+    (safe || force || lhs_changed || rhs_changed) || return false
     numerical_lhs_change = false
     numerical_rhs_change = false
     emit = u.scratch.emitter
@@ -359,7 +361,7 @@ end
     empty!(changed_rows)
     for (i, key) in enumerate(block.keys)
         row = first_row + i - 1
-        if safe || lhs_changed
+        if safe || force || lhs_changed
             empty!(emit.coefficients)
             lhs_terms!(block.constraint, emit, u.data, curr_val, key)
             numerical_lhs_change |= _apply_matrix_row!(
@@ -371,7 +373,7 @@ end
                 u.scratch,
             )
         end
-        if safe || rhs_changed
+        if safe || force || rhs_changed
             rhs = Float64(rhs_value(block.constraint, u.data, curr_val, key))
             if !isequal(rhs, u.row_rhs[row])
                 backend_constraint = backend_block.constraints[i]
@@ -394,10 +396,11 @@ end
     @nospecialize(prev_val),
     @nospecialize(curr_val),
     safety::_UpdateSafety,
+    force::Bool,
 )
     objective = u.objective
     predicted = has_changed(objective.objective, prev_val, curr_val)::Bool
-    (safety.enabled || predicted) || return false
+    (safety.enabled || force || predicted) || return false
     numerical_change = false
     emit = u.scratch.emitter
     empty!(emit.coefficients)
@@ -470,15 +473,16 @@ end
         prev_val = state.previous[].value
         curr_val = state.current[].value
         safety = state.safety::_UpdateSafety
+        force = state.force_full[]::Bool
         changed_ref = state.changed::Base.RefValue{Bool}
         any_changed = false
         for u in payload.updates.variables
-            any_changed |= _run_dev_variable_update!(u, prev_val, curr_val, safety)
+            any_changed |= _run_dev_variable_update!(u, prev_val, curr_val, safety, force)
         end
         for u in payload.updates.constraints
-            any_changed |= _run_dev_constraint_update!(u, prev_val, curr_val, safety, changed_ref)
+            any_changed |= _run_dev_constraint_update!(u, prev_val, curr_val, safety, force, changed_ref)
         end
-        any_changed |= _run_dev_objective_update!(payload.updates.objective, prev_val, curr_val, safety)
+        any_changed |= _run_dev_objective_update!(payload.updates.objective, prev_val, curr_val, safety, force)
         changed_ref[] |= any_changed
     elseif command == _EXEC_BUILD
         pp = payload.state.current[]
@@ -546,7 +550,7 @@ function _dev_execution_handle(
     var_blocks::Vector{_DevVariableBlock},
     ctr_blocks::Vector{_DevConstraintBlock},
 ) where {D,P,B}
-    state = _UpdateState(Ref(parameters), Ref(parameters), Ref(false), workspace.update_safety)
+    state = _UpdateState(Ref(parameters), Ref(parameters), Ref(false), Ref(false), workspace.update_safety)
     updates = _make_dev_numerical_updates(
         var_blocks,
         ctr_blocks,

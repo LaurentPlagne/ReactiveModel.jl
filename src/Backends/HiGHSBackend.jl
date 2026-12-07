@@ -159,7 +159,29 @@ function _similar_backend(backend::HiGHSBackend)
     return cloned
 end
 
+function _highs_ensure_handle!(backend::HiGHSBackend; verbose::Bool=false)
+    if backend.inner == C_NULL
+        inner = _HiGHSCAPI.Highs_create()
+        inner == C_NULL && error("HiGHS model allocation failed")
+        if _HiGHSCAPI.Highs_getSizeofHighsInt(inner) != sizeof(Cint)
+            _HiGHSCAPI.Highs_destroy(inner)
+            error("HiGHSBackend requires a HiGHS library with 32-bit HighsInt")
+        end
+        backend.inner = inner
+        _highs_apply_defaults!(backend; verbose)
+        backend.uses_non_simplex = false
+        for (name, value) in backend.options
+            _highs_set_raw_option!(backend, name, value)
+            if name == "solver"
+                backend.uses_non_simplex = _highs_is_non_simplex(value)
+            end
+        end
+    end
+    return nothing
+end
+
 function backend_set_verbose_flag!(backend::HiGHSBackend; verbose::Bool)
+    _highs_ensure_handle!(backend; verbose)
     _highs_apply_defaults!(backend; verbose)
     backend.uses_non_simplex = false
     for (name, value) in backend.options
@@ -172,7 +194,7 @@ function backend_set_verbose_flag!(backend::HiGHSBackend; verbose::Bool)
 end
 
 function _backend_empty!(backend::HiGHSBackend)
-    backend.inner == C_NULL && (backend.inner = _HiGHSCAPI.Highs_create())
+    _highs_ensure_handle!(backend)
     status = _HiGHSCAPI.Highs_clearModel(backend)
     _highs_check_status(status, "HiGHS model clear")
     return nothing
@@ -401,5 +423,20 @@ function backend_solve!(
 end
 
 function backend_write_to_file(backend::HiGHSBackend, filename)
-    return _HiGHSCAPI.Highs_writeModel(backend, filename)
+    (backend.inner == C_NULL || isempty(backend.a_start)) && throw(
+        ArgumentError(
+            "cannot write an uninitialized HiGHSBackend to file; solve the problem first or call backend_write_to_file(problem, filename)",
+        ),
+    )
+    status = _HiGHSCAPI.Highs_writeModel(backend, filename)
+    _highs_check_status(status, "HiGHS model write to $filename")
+    return status
+end
+
+function Base.close(backend::HiGHSBackend)
+    _highs_finalize!(backend)
+    backend.status = :not_solved
+    backend.objective_value = NaN
+    empty!(backend.a_start)
+    return nothing
 end

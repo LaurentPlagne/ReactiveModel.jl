@@ -151,7 +151,7 @@ A non-degenerate pre-allocated or amortized doubling cut pool (`64 → 512`, zer
 
 ### Two execution modes: `"dev"` (default) vs `"trim_safe"`
 
-- **`"dev"` (default)**: fast interactive compilation (`~2.0 s` cold build + solve on a 25-family `@model`, `~50 ms` `Revise` constraint edits).
+- **`"dev"` (default)**: fast interactive compilation (`~2.0 s` cold build + solve on a 25-family `@model`, `~50 ms` `Revise` constraint edits), though large repeated-update loops run **~2× slower in steady state** than in `"trim_safe"`, so enable `"trim_safe"` for production and benchmarks.
 - **`"trim_safe"`**: zero-allocation hot loop and standalone AOT executables via `juliac --trim=safe`—enable in `LocalPreferences.toml` without touching model code:
 
 ```toml

@@ -48,6 +48,9 @@ mutable struct ClpBackend <: AbstractBackend
     dual_tolerance::Float64
     time_limit::Float64
     max_iterations::Int
+    # Accept, after a cold or fallback initial solve, an optimum that holds for
+    # the scaled model only (Clp secondary statuses 2-4).
+    accept_scaled_optimum::Bool
 end
 
 function _clp_parse_algorithm(value)::Symbol
@@ -72,6 +75,11 @@ function _clp_parse_nonneg_int(name::Symbol, value)::Int
     val = Int(value)
     val >= 0 || throw(ArgumentError("Clp option :$(String(name)) must be >= 0, got $val"))
     return val
+end
+
+function _clp_parse_bool(name::Symbol, value)::Bool
+    value isa Bool || throw(ArgumentError("Clp option :$(String(name)) requires a Bool"))
+    return value
 end
 
 function _clp_parse_max_iterations(value)::Int
@@ -103,12 +111,20 @@ end
 """
     ClpBackend(; algorithm=:dual_simplex, log_level=0, perturbation=50,
                primal_tolerance=1e-7, dual_tolerance=1e-7,
-               time_limit=-1.0, max_iterations=-1)
+               time_limit=-1.0, max_iterations=-1, accept_scaled_optimum=false)
 
 A persistent Clp model, empty until the first `initialize!`. Supported
 `algorithm` values are `:dual_simplex`, `:primal_simplex`, and `:barrier`.
 `time_limit >= 0.0` sets a per-solve CPU-time budget in seconds (`-1.0` disables
 it), and `max_iterations >= 0` limits simplex/barrier iterations (`-1` disables it).
+
+Clp may report an optimum that holds for the scaled model only, while the
+original model keeps small infeasibilities (secondary statuses 2-4). Such a
+solution is rejected by default. With `accept_scaled_optimum=true`, a cold
+initial solve, or the initial solve retried after a failed warm
+reoptimization, accepts it whenever `Clp_isProvenOptimal` holds; warm
+reoptimizations still reject it. Applications validated against that
+acceptance rule can keep their results.
 """
 function ClpBackend(;
     algorithm::Symbol=:dual_simplex,
@@ -118,6 +134,7 @@ function ClpBackend(;
     dual_tolerance::Real=1e-7,
     time_limit::Real=-1.0,
     max_iterations::Integer=-1,
+    accept_scaled_optimum::Bool=false,
 )
     alg = _clp_parse_algorithm(algorithm)
     ll = _clp_parse_nonneg_int(:log_level, log_level)
@@ -157,6 +174,7 @@ function ClpBackend(;
         dtol,
         tl,
         mit,
+        accept_scaled_optimum,
     )
     _clp_empty!(backend)
     finalizer(_clp_finalize!, backend)
@@ -172,6 +190,7 @@ function _similar_backend(backend::ClpBackend)
         dual_tolerance=backend.dual_tolerance,
         time_limit=backend.time_limit,
         max_iterations=backend.max_iterations,
+        accept_scaled_optimum=backend.accept_scaled_optimum,
     )
     cloned.log_level_set = backend.log_level_set
     return cloned
@@ -279,10 +298,12 @@ function set_backend_option!(backend::ClpBackend, name::Union{Symbol,AbstractStr
         val = _clp_parse_max_iterations(value)
         backend.max_iterations = val
         m != C_NULL && _clp_apply_max_iterations!(m, val)
+    elseif opt === :accept_scaled_optimum
+        backend.accept_scaled_optimum = _clp_parse_bool(:accept_scaled_optimum, value)
     else
         throw(
             ArgumentError(
-                "unknown ClpBackend option $(String(opt)); supported options are :algorithm, :log_level, :perturbation, :primal_tolerance, :dual_tolerance, :time_limit, :max_iterations",
+                "unknown ClpBackend option $(String(opt)); supported options are :algorithm, :log_level, :perturbation, :primal_tolerance, :dual_tolerance, :time_limit, :max_iterations, :accept_scaled_optimum",
             ),
         )
     end
@@ -292,7 +313,7 @@ end
 backend_has_duals(::ClpBackend) = true
 
 function _clp_variable_domain_error(variable_blocks)
-    all(block -> block.domain === :continuous, variable_blocks) ||
+    all(block -> block.domain === :continuous || isempty(block.lower_bounds), variable_blocks) ||
         throw(ArgumentError("ClpBackend supports continuous variables only"))
     return nothing
 end
@@ -447,6 +468,13 @@ function _clp_proven_optimal(backend::ClpBackend)
     return !(2 <= secondary <= 4)
 end
 
+# Optimality test after an initial solve (cold, or retried after a failed warm
+# reoptimization). See `accept_scaled_optimum` in the `ClpBackend` docstring.
+function _clp_initial_solve_optimal(backend::ClpBackend)
+    backend.accept_scaled_optimum || return _clp_proven_optimal(backend)
+    return ccall((:Clp_isProvenOptimal, _CLP_LIB), Cint, (Ptr{Cvoid},), backend.inner) != 0
+end
+
 function _clp_stopped_by_limit(backend::ClpBackend)
     return ccall((:Clp_status, _CLP_LIB), Cint, (Ptr{Cvoid},), backend.inner) == Cint(3)
 end
@@ -521,11 +549,11 @@ function backend_solve!(
             if !optimal && !_clp_stopped_by_limit(backend)
                 # Retry the initial solve on the current matrix after a failed warm solve.
                 ccall((:Clp_initialSolve, _CLP_LIB), Cint, (Ptr{Cvoid},), backend.inner)
-                optimal = _clp_proven_optimal(backend)
+                optimal = _clp_initial_solve_optimal(backend)
             end
         else
             ccall((:Clp_initialSolve, _CLP_LIB), Cint, (Ptr{Cvoid},), backend.inner)
-            optimal = _clp_proven_optimal(backend)
+            optimal = _clp_initial_solve_optimal(backend)
         end
     elseif alg === :primal_simplex
         if backend.solved
@@ -533,15 +561,15 @@ function backend_solve!(
             optimal = _clp_proven_optimal(backend)
             if !optimal && !_clp_stopped_by_limit(backend)
                 ccall((:Clp_initialPrimalSolve, _CLP_LIB), Cint, (Ptr{Cvoid},), backend.inner)
-                optimal = _clp_proven_optimal(backend)
+                optimal = _clp_initial_solve_optimal(backend)
             end
         else
             ccall((:Clp_initialPrimalSolve, _CLP_LIB), Cint, (Ptr{Cvoid},), backend.inner)
-            optimal = _clp_proven_optimal(backend)
+            optimal = _clp_initial_solve_optimal(backend)
         end
     elseif alg === :barrier
         ccall((:Clp_initialBarrierSolve, _CLP_LIB), Cint, (Ptr{Cvoid},), backend.inner)
-        optimal = _clp_proven_optimal(backend)
+        optimal = _clp_initial_solve_optimal(backend)
     end
 
     if !optimal
@@ -585,6 +613,11 @@ function backend_solve!(
 end
 
 function backend_write_to_file(backend::ClpBackend, filename)
+    (backend.inner == C_NULL || isempty(backend.a_start)) && throw(
+        ArgumentError(
+            "cannot write an uninitialized ClpBackend to file; solve the problem first or call backend_write_to_file(problem, filename)",
+        ),
+    )
     status = ccall(
         (:Clp_writeMps, _CLP_LIB),
         Cint,
@@ -596,6 +629,16 @@ function backend_write_to_file(backend::ClpBackend, filename)
         Cdouble(1.0),
     )
     status == 0 || @warn("Clp_writeMps failed with status $status")
+    return nothing
+end
+
+function Base.close(backend::ClpBackend)
+    _clp_finalize!(backend)
+    backend.solved = false
+    backend.has_saved_basis = false
+    backend.status = :not_solved
+    backend.objective_value = NaN
+    empty!(backend.a_start)
     return nothing
 end
 

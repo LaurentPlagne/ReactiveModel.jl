@@ -195,6 +195,26 @@ arrays are materialized separately so retained collections remain snapshots.
 struct _ResultLayout{V,C}
     variables::V
     constraints::C
+    variable_block_indices::Dict{Symbol,Int}
+    constraint_block_indices::Dict{Symbol,Int}
+end
+
+function _block_index_map(names::Vector{Symbol})
+    indices = Dict{Symbol,Int}()
+    sizehint!(indices, length(names))
+    for (i, name) in enumerate(names)
+        indices[name] = i
+    end
+    return indices
+end
+
+function _ResultLayout(variables::V, constraints::C) where {V,C}
+    return _ResultLayout{V,C}(
+        variables,
+        constraints,
+        _block_index_map(getfield(variables, :names)),
+        _block_index_map(getfield(constraints, :names)),
+    )
 end
 
 _ResultLayout(definition::ProblemDefinition) = _ResultLayout(
@@ -214,6 +234,7 @@ mutable struct Solution{B,V,C,I}
     backend::B
     variable_indices::_VariableIndices{I}
     row_coefficients::Vector{Dict{Int,Float64}}
+    backend_variable_blocks::Vector{_BackendVariableBlock}
     generation_token::Base.RefValue{UInt}
     generation::UInt
     objective_value::Float64

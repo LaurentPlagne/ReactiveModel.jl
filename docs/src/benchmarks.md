@@ -203,7 +203,9 @@ switch to zero-allocation native execution without touching model code:
 
 - **`"dev"` (default)**: Fast interactive turnaround (`~2.0 s` cold build + solve
   on a 25-family `@model`, `~50 ms` incremental edit with `Revise`, `25 B`
-  internal payload type).
+  internal payload type); large repeated-update loops run **~2× slower in
+  steady state** than `"trim_safe"`, so switch to `"trim_safe"` for production
+  and benchmarks.
 - **`"trim_safe"`**: Activated via `LocalPreferences.toml`, specializing the hot
   loop for zero Julia heap allocations and standalone AOT executables via
   `juliac --trim=safe`.
