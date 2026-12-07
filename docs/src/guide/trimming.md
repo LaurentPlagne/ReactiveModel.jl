@@ -32,6 +32,52 @@ dimensions rather than creating a type per variable.
 The supported contract remains unchanged: study data stays read-only between
 rebuilds, and successive parameter points are `isbits` values of the same type.
 
+## Switching modes in practice
+
+Switching between `"dev"` and `"trim_safe"` requires **zero changes** to any
+`@model` definition:
+
+1. **Project-wide switch (production, benchmarks, `juliac --trim=safe`)**:
+   - From Julia, run `using ReactiveModel; set_execution_mode!(:trim_safe)` and
+     **restart Julia** (then verify `execution_mode() === :trim_safe`), or place
+     a three-line `LocalPreferences.toml` alongside `Project.toml`:
+
+     ```toml
+     [ReactiveModel]
+     execution_mode = "trim_safe"
+     ```
+
+     To switch back to `"dev"`, call `set_execution_mode!(:dev)` (or remove
+     `LocalPreferences.toml`) and restart Julia.
+   - *Why a compile-time preference plus restart is required for `juliac
+     --trim=safe`*: `execution_mode = "trim_safe"` sets the compile-time
+     constant `ReactiveModel._ALLOW_DEV_RUNTIME = false`, allowing Julia's
+     compiler to dead-code-eliminate the entire dynamic `:dev` runtime before
+     JuliaC's static verifier runs.
+
+2. **Recommended team project layout (zero friction between dev and prod)**:
+   - Keep the root of your client package **without** a `LocalPreferences.toml`
+     so every developer stays in `"dev"` mode with fast `Revise` cycles by
+     default.
+   - Create a dedicated `build/` (or `cli/`) subproject containing a small
+     `Project.toml` (depending on your client package) and a checked-in
+     `LocalPreferences.toml` with `execution_mode = "trim_safe"`. Run
+     production workloads and `juliac --project=build --trim=safe ...` from
+     that subproject.
+
+3. **Spot-checking in a `"dev"` REPL without restarting**:
+   - Inside an interactive `"dev"` session, you can immediately profile the
+     specialized, zero-allocation path of a single model via:
+
+     ```julia
+     def = MyModel(data; mode=:trim_safe)
+     prob = LinearProblem(ConstData(def, data), init_point)
+     ```
+
+     This is convenient for quick REPL benchmarking, whereas `juliac
+     --trim=safe` still requires `LocalPreferences.toml` so `_ALLOW_DEV_RUNTIME`
+     is eliminated at compile time.
+
 ## What is validated
 
 The application in `test/trim/app.jl` is compiled with JuliaC's `--trim=safe` and

@@ -160,6 +160,8 @@ A non-degenerate pre-allocated or amortized doubling cut pool (`64 → 512`, zer
 execution_mode = "trim_safe"
 ```
 
+Keep the package root free of `LocalPreferences.toml` for daily `"dev"` work, and place `LocalPreferences.toml` in a dedicated `build/` subproject for production and `juliac` (or spot-test in a `"dev"` REPL via `MyModel(data; mode=:trim_safe)`)—see [Switching modes in practice](https://laurentplagne.github.io/ReactiveModel.jl/guide/trimming/#Switching-modes-in-practice).
+
 *(Pass `safe_mode=true` to `LinearProblem` while developing to verify `update_when` predicates via `update_report(problem)`.)*
 
 ---

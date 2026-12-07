@@ -76,5 +76,7 @@ be regenerated without external Python dependencies via
 
 For benchmark reproduction in the separate `--project=benchmarks` environment,
 see [benchmark method and reproduction](benchmarks.md). For native AOT
-compilation with `juliac --trim=safe`, see
-[compiling applications with trimming](guide/trimming.md).
+compilation with `juliac --trim=safe` and switching cleanly from `"dev"` (the
+default) to `"trim_safe"` (`set_execution_mode!(:trim_safe)` or a dedicated
+`build/` subproject with `LocalPreferences.toml`), see
+[Switching modes in practice](guide/trimming.md#Switching-modes-in-practice).
