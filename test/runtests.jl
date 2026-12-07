@@ -910,6 +910,7 @@ end
 include("test_clp_backend.jl")
 include("test_backend_options.jl")
 include("test_client_feedback.jl")
+include("test_ergonomics.jl")
 if Base.find_package("ClpJL") !== nothing
     include("test_clpjl.jl")
 else

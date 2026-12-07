@@ -168,10 +168,12 @@ Keep the package root free of `LocalPreferences.toml` for daily `"dev"` work, an
 
 ## Core rules in 30 seconds
 
-1. **`data` (`ConstData`)** holds arrays, dicts and graphs by reference—keep them constant during solves, and call `rebuild!(problem)` if you mutate them.
-2. **`point` (`Parameters`)** is an `isbits` `NamedTuple` or `struct` (e.g. `(t=1, scenario=2)`) with a fixed concrete type per `LinearProblem`.
+1. **`data` (`ConstData`)** holds arrays, dicts and graphs by reference—keep them constant during solves, and call `rebuild!(problem)` if you mutate them (or `invalidate!(problem, :family[, key])` when only one family's numbers changed, e.g. Bellman cuts written in place: the solver basis is kept).
+2. **`point` (`Parameters`)** is an `isbits` `NamedTuple` or `struct` (e.g. `(t=1, scenario=2)`) with a fixed concrete type per `LinearProblem`. It is optional: `@model Plan(data)` + `LinearProblem(Plan, data)` + `solve(problem)` solves a static model.
 3. **`Solution` is a reused live view**—copy scalars or vectors (`[primal(sol, :x, i) for i in I]`) before the next `solve`.
 4. **Concurrency**—give each worker task its own workspace via `similar(problem)` sharing read-only `ConstData`.
+
+*Shortcut:* `LinearProblem(Dispatch, data, point)` is equivalent to `LinearProblem(ConstData(Dispatch(data), data), point)`.
 
 ## License
 

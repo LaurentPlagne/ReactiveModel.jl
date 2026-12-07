@@ -937,6 +937,11 @@ end
 
 ConstData(definition::ProblemDefinition) = ConstData(definition, nothing)
 
+function ConstData(model::Function, data=nothing; mode=nothing)
+    definition = mode === nothing ? model(data) : model(data; mode)
+    return ConstData(definition, data)
+end
+
 function Base.getproperty(data::ConstData, name::Symbol)
     return if name === :definition || name === :data
         getfield(data, name)

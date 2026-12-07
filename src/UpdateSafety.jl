@@ -63,6 +63,37 @@ function _record_update_check!(
     return nothing
 end
 
+function _record_dirty_update_check!(
+    safety::_UpdateSafety,
+    family::Symbol,
+    component::Symbol,
+    predicted::Bool,
+    force::Bool,
+    dirty_all::Bool,
+    dirty_part::Bool,
+    numerical_change::Bool,
+    uninvalidated_change::Bool,
+)
+    safety.enabled || return nothing
+    if force || (!dirty_all && !dirty_part)
+        return _record_update_check!(safety, family, component, predicted, numerical_change)
+    elseif dirty_all
+        if predicted
+            return _record_update_check!(safety, family, component, true, numerical_change)
+        else
+            return _record_update_check!(safety, family, component, false, false)
+        end
+    else
+        if uninvalidated_change
+            return _record_update_check!(safety, family, component, predicted, true)
+        elseif predicted
+            return _record_update_check!(safety, family, component, true, numerical_change)
+        else
+            return _record_update_check!(safety, family, component, false, false)
+        end
+    end
+end
+
 """
     update_report(problem)
 

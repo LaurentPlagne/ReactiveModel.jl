@@ -96,7 +96,62 @@ struct _UpdateState{P}
     current::Base.RefValue{Parameters{P}}
     changed::Base.RefValue{Bool}
     force_full::Base.RefValue{Bool}
+    has_dirty_blocks::Base.RefValue{Bool}
+    dirty_objective::Base.RefValue{Bool}
+    dirty_variables_all::BitVector
+    dirty_variables_partial::BitVector
+    dirty_variable_keys::Vector{Vector{Int}}
+    dirty_constraints_all::BitVector
+    dirty_constraints_partial::BitVector
+    dirty_constraint_keys::Vector{Vector{Int}}
     safety::_UpdateSafety
+end
+
+function _UpdateState(
+    parameters::Parameters{P}, safety::_UpdateSafety, n_vars::Int=0, n_ctrs::Int=0
+) where {P}
+    return _UpdateState{P}(
+        Ref(parameters),
+        Ref(parameters),
+        Ref(false),
+        Ref(false),
+        Ref(false),
+        Ref(false),
+        falses(n_vars),
+        falses(n_vars),
+        [Int[] for _ in 1:n_vars],
+        falses(n_ctrs),
+        falses(n_ctrs),
+        [Int[] for _ in 1:n_ctrs],
+        safety,
+    )
+end
+
+function _clear_dirty_state!(state::_UpdateState)
+    state.force_full[] = false
+    if state.has_dirty_blocks[]
+        state.has_dirty_blocks[] = false
+        state.dirty_objective[] = false
+        fill!(state.dirty_variables_all, false)
+        if any(state.dirty_variables_partial)
+            for idx in eachindex(state.dirty_variables_partial)
+                if state.dirty_variables_partial[idx]
+                    state.dirty_variables_partial[idx] = false
+                    empty!(state.dirty_variable_keys[idx])
+                end
+            end
+        end
+        fill!(state.dirty_constraints_all, false)
+        if any(state.dirty_constraints_partial)
+            for idx in eachindex(state.dirty_constraints_partial)
+                if state.dirty_constraints_partial[idx]
+                    state.dirty_constraints_partial[idx] = false
+                    empty!(state.dirty_constraint_keys[idx])
+                end
+            end
+        end
+    end
+    return nothing
 end
 
 mutable struct _ExecutionArgument

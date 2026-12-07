@@ -93,6 +93,7 @@ you need before another solve. Failed solves and rebuilds invalidate live result
 solve
 rebuild!
 invalidate!
+invalidate_keys!
 Base.close(lp::LinearProblem)
 ReactiveModel.objective_value
 termination_status

@@ -250,7 +250,7 @@ end
 
 function LinearProblem(
     const_data::ConstData,
-    parameters;
+    parameters=nothing;
     backend::B=HiGHSBackend(),
     safe_mode::Bool=false,
     mode=nothing,
@@ -258,8 +258,20 @@ function LinearProblem(
     return LinearProblem(const_data, _parameters(parameters); backend, safe_mode, mode)
 end
 
-function LinearProblem(definition::ProblemDefinition, parameters; kwargs...)
+function LinearProblem(definition::ProblemDefinition, parameters=nothing; kwargs...)
     return LinearProblem(ConstData(definition), parameters; kwargs...)
+end
+
+function LinearProblem(
+    model::Function,
+    data=nothing,
+    parameters=nothing;
+    backend::AbstractBackend=HiGHSBackend(),
+    safe_mode::Bool=false,
+    mode=nothing,
+)
+    const_data = ConstData(model, data; mode)
+    return LinearProblem(const_data, parameters; backend, safe_mode, mode)
 end
 
 """

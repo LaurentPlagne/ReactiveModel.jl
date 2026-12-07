@@ -6,6 +6,7 @@ function _build!(lp::LinearProblem, pp)
     try
         lp.numerical_updates.state.current[] = _parameters(pp)
         _execute(lp.numerical_updates, _EXEC_BUILD)
+        _clear_dirty_state!(lp.numerical_updates.state)
     catch
         _invalidate_model!(lp)
         rethrow()
@@ -135,6 +136,7 @@ end
 # Keep this policy shared by explicit rebuilds and the solve recovery path.
 function _invalidate_model!(lp::LinearProblem)
     _invalidate_solution!(lp)
+    _clear_dirty_state!(lp.numerical_updates.state)
     lp.parameter_snapshot = nothing
     lp.workspace.last_status = :not_solved
     lp.built = false
@@ -167,6 +169,7 @@ function _prepare_backend!(lp::LinearProblem{C,P,B}, parameters::Parameters{P}) 
                 snap_p = snap::Parameters{P}
                 if lp.update_safety.enabled ||
                     lp.numerical_updates.state.force_full[] ||
+                    lp.numerical_updates.state.has_dirty_blocks[] ||
                     !isequal(snap_p, parameters)
                     changed = _update_backend!(lp, snap_p, parameters, lp.backend)
                     if !changed && lp.workspace.last_status !== :not_solved
@@ -197,6 +200,9 @@ function _prepare_backend!(lp::LinearProblem{C,P,B}, parameters::Parameters{P}) 
     return :optimal
 end
 
+"""Return the optimal objective value of `lp` at its current parameter point."""
+objective_value(lp::LinearProblem) = objective_value(lp, lp.numerical_updates.state.current[])
+
 function objective_value(lp::LinearProblem{C,P,B}, parameters) where {C,P,B}
     parameters = _checked_parameters(lp, parameters)
     _prepare_backend!(lp, parameters)
@@ -204,6 +210,8 @@ function objective_value(lp::LinearProblem{C,P,B}, parameters) where {C,P,B}
 end
 
 """Solve at `parameters` and return the reusable, lazily materialized live `Solution`."""
+solve(lp::LinearProblem) = solve(lp, lp.numerical_updates.state.current[])
+
 function solve(lp::LinearProblem{C,P,B}, parameters) where {C,P,B}
     parameters = _checked_parameters(lp, parameters)
     solution = lp.solution
@@ -256,20 +264,144 @@ function constraint_block_keys(lp::LinearProblem, name::Symbol)
     return _result_layout(lp).constraints.by_name[name].keys
 end
 
-"""
-    invalidate!(lp::LinearProblem) -> lp
-
-Discard the cached solve outcome and force the next solve to reevaluate all
-variable, constraint and objective formulas against the current backend model,
-even if `has_changed` returns `false` or the same parameter point is solved again.
-"""
-function invalidate!(lp::LinearProblem)
+function _invalidate_mark!(lp::LinearProblem)
     _invalidate_solution!(lp)
     lp.workspace.last_status = :not_solved
+    return lp
+end
+
+"""
+    invalidate!(lp::LinearProblem) -> lp
+    invalidate!(lp::LinearProblem, name::Symbol) -> lp
+    invalidate!(lp::LinearProblem, names::Union{Tuple,AbstractVector}) -> lp
+    invalidate!(lp::LinearProblem, name::Symbol, key_or_keys) -> lp
+
+Discard the cached solve outcome and force the next solve to reevaluate
+formulas against the current backend model, even if `has_changed` returns
+`false` or the same parameter point is solved again.
+
+With no additional arguments, all variable, constraint and objective formulas
+are reevaluated. Passing a family `name` (`:objective` or a declared
+variable/constraint name), a collection of family `names`, or a specific `key`
+(including tuple keys such as `(1, 2)`) or `AbstractRange`/`AbstractVector` of
+keys restricts reevaluation to those targets in `O(|dirty|)` time when solving
+in normal mode, while preserving `safe_mode=true` detection for any modified
+entry outside the invalidated keys.
+"""
+function invalidate!(lp::LinearProblem)
+    _invalidate_mark!(lp)
     if lp.built
         lp.numerical_updates.state.force_full[] = true
     end
     return lp
+end
+
+function invalidate!(lp::LinearProblem, name::Symbol)
+    state = lp.numerical_updates.state
+    if name === :objective
+        _invalidate_mark!(lp)
+        lp.built || return lp
+        state.dirty_objective[] = true
+        state.has_dirty_blocks[] = true
+        return lp
+    end
+    layout = _result_layout(lp)
+    idx = get(layout.variable_block_indices, name, 0)
+    if idx != 0
+        _invalidate_mark!(lp)
+        lp.built || return lp
+        state.dirty_variables_all[idx] = true
+        if state.dirty_variables_partial[idx]
+            state.dirty_variables_partial[idx] = false
+            empty!(state.dirty_variable_keys[idx])
+        end
+        state.has_dirty_blocks[] = true
+        return lp
+    end
+    idx = get(layout.constraint_block_indices, name, 0)
+    if idx != 0
+        _invalidate_mark!(lp)
+        lp.built || return lp
+        state.dirty_constraints_all[idx] = true
+        if state.dirty_constraints_partial[idx]
+            state.dirty_constraints_partial[idx] = false
+            empty!(state.dirty_constraint_keys[idx])
+        end
+        state.has_dirty_blocks[] = true
+        return lp
+    end
+    throw(ArgumentError("unknown family name :" * String(name)))
+end
+
+function invalidate!(lp::LinearProblem, names::Union{Tuple,AbstractVector})
+    for name in names
+        invalidate!(lp, name)
+    end
+    return lp
+end
+
+function _invalidate_family_keys!(
+    lp::LinearProblem, name::Symbol, key_or_keys, iter_mode::Val{F}
+) where {F}
+    layout = _result_layout(lp)
+    state = lp.numerical_updates.state
+    idx = get(layout.variable_block_indices, name, 0)
+    if idx != 0
+        dirty_keys = state.dirty_variable_keys[idx]
+        dirty_all = lp.built && state.dirty_variables_all[idx]
+        record = lp.built && !dirty_all
+        prev_len = length(dirty_keys)
+        try
+            _collect_collection_dirty_keys!(
+                dirty_keys, layout.variables, name, key_or_keys, iter_mode, record
+            )
+        catch
+            record && resize!(dirty_keys, prev_len)
+            rethrow()
+        end
+        _invalidate_mark!(lp)
+        if record && !isempty(dirty_keys)
+            state.dirty_variables_partial[idx] = true
+            state.has_dirty_blocks[] = true
+        end
+        return lp
+    end
+    idx = get(layout.constraint_block_indices, name, 0)
+    if idx != 0
+        dirty_keys = state.dirty_constraint_keys[idx]
+        dirty_all = lp.built && state.dirty_constraints_all[idx]
+        record = lp.built && !dirty_all
+        prev_len = length(dirty_keys)
+        try
+            _collect_collection_dirty_keys!(
+                dirty_keys, layout.constraints, name, key_or_keys, iter_mode, record
+            )
+        catch
+            record && resize!(dirty_keys, prev_len)
+            rethrow()
+        end
+        _invalidate_mark!(lp)
+        if record && !isempty(dirty_keys)
+            state.dirty_constraints_partial[idx] = true
+            state.has_dirty_blocks[] = true
+        end
+        return lp
+    end
+    throw(ArgumentError("unknown family name :" * String(name)))
+end
+
+function invalidate!(lp::LinearProblem, name::Symbol, key_or_keys)
+    return _invalidate_family_keys!(lp, name, key_or_keys, Val(false))
+end
+
+"""
+    invalidate_keys!(lp::LinearProblem, name::Symbol, keys) -> lp
+
+Invalidate multiple keys `k in keys` in variable or constraint family `name`.
+Useful when keys themselves are `Tuple`s (e.g., `invalidate_keys!(lp, :flow, ((1, 2), (2, 3)))`).
+"""
+function invalidate_keys!(lp::LinearProblem, name::Symbol, keys)
+    return _invalidate_family_keys!(lp, name, keys, Val(true))
 end
 
 """

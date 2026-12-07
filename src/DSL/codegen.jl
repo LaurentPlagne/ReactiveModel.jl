@@ -379,7 +379,8 @@ function _build_model_expr(
     data_sym::Symbol,
     param_sym::Symbol,
     body::Expr,
-    source::LineNumberNode=LineNumberNode(1),
+    source::LineNumberNode=LineNumberNode(1);
+    default_nothing_data::Bool=false,
 )
     body.head === :block || throw(ArgumentError("@model requires a begin/end block"))
     data_sym !== param_sym || throw(ArgumentError("data and parameter argument names must differ"))
@@ -759,8 +760,18 @@ function _build_model_expr(
             ],
         ),
     )
+    model_sig = if default_nothing_data
+        Expr(
+            :call,
+            model_name,
+            Expr(:parameters, Expr(:kw, :mode, :(ReactiveModel._default_mode_val()))),
+            Expr(:kw, data_sym, :nothing),
+        )
+    else
+        :($model_name($data_sym; mode=ReactiveModel._default_mode_val()))
+    end
     model_fn = _function_with_lnn(
-        :($model_name($data_sym; mode=ReactiveModel._default_mode_val())),
+        model_sig,
         source,
         Any[
             :(return ReactiveModel._instantiate_dsl_model(
@@ -775,12 +786,16 @@ end
 
 """
     @model ModelName(data, param) begin ... end
+    @model ModelName(data) begin ... end
+    @model ModelName() begin ... end
     @model ModelName begin ... end
 
 Define a reactive linear optimization model with a JuMP-like declarative syntax
 and compile-time lowering to typed Julia callbacks.
 
-Parameters default to `(data, param)`.
+With `@model ModelName begin ... end`, argument names default to `(data, param)`.
+With `@model ModelName(data)` or `@model ModelName()`, the model is declared
+without a per-solve parameter argument.
 Variables accept `domain=:continuous` (default), `domain=:integer` or
 `domain=:binary`, for example `@variable x in [0, 1] domain=:binary`.
 The domain is fixed when the definition is constructed. The selected backend
@@ -797,18 +812,27 @@ condition overrides `update_when` regardless of clause order. Use `false` for
 an invariant component. Legacy expressions using implicit `o`/`n` remain accepted.
 """
 macro model(sig, body)
-    model_name, data_sym, param_sym = if sig isa Symbol
-        sig, :data, :param
+    model_name, data_sym, param_sym, default_nothing_data = if sig isa Symbol
+        sig, :data, :param, false
     elseif sig isa Expr && sig.head === :call
         1 <= length(sig.args) <= 3 && all(a -> a isa Symbol, sig.args) ||
             throw(ArgumentError("@model signature must name the model and at most two distinct argument names"))
         name = sig.args[1]
-        d = length(sig.args) >= 2 ? sig.args[2] : :data
-        p = length(sig.args) >= 3 ? sig.args[3] : :param
-        name, d, p
+        if length(sig.args) == 1
+            name, :_rm_unused_data, :_rm_unused_param, true
+        elseif length(sig.args) == 2
+            d = sig.args[2]
+            p = d === :_rm_unused_param ? :_rm_unused_param2 : :_rm_unused_param
+            name, d, p, false
+        else
+            d = sig.args[2]
+            p = sig.args[3]
+            d !== p || throw(ArgumentError("@model data and parameter argument names must be distinct"))
+            name, d, p, false
+        end
     else
         throw(ArgumentError("Expected `@model ModelName(data, param) begin ... end`, got: $sig"))
     end
 
-    return esc(_build_model_expr(model_name, data_sym, param_sym, body, __source__))
+    return esc(_build_model_expr(model_name, data_sym, param_sym, body, __source__; default_nothing_data))
 end

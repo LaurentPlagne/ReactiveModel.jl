@@ -300,6 +300,94 @@ function _family_position(collection::SolutionCollection, name::Symbol, key)
     return _result_position(getfield(collection, :groups), group, index, key)
 end
 
+function _resolve_local_position(positions::Dict{K,Int}, keys::Vector{K}, key) where {K}
+    if key === nothing && length(keys) == 1
+        return 1
+    end
+    pos = get(positions, key, 0)
+    pos == 0 && throw(KeyError(key))
+    return pos
+end
+
+@inline function _append_dirty_key!(
+    dirty_keys::Vector{Int}, positions::Dict{K,Int}, keys::Vector{K}, key, record::Bool
+) where {K}
+    pos = _resolve_local_position(positions, keys, key)
+    if record
+        length(dirty_keys) <= 64 ? (pos in dirty_keys || push!(dirty_keys, pos)) : push!(dirty_keys, pos)
+    end
+    return nothing
+end
+
+function _append_dirty_keys!(
+    dirty_keys::Vector{Int},
+    positions::Dict{K,Int},
+    keys::Vector{K},
+    key_or_keys,
+    ::Val{true},
+    record::Bool,
+) where {K}
+    for k in key_or_keys
+        _append_dirty_key!(dirty_keys, positions, keys, k, record)
+    end
+    return nothing
+end
+
+function _append_dirty_keys!(
+    dirty_keys::Vector{Int},
+    positions::Dict{K,Int},
+    keys::Vector{K},
+    key_or_keys,
+    ::Val{false},
+    record::Bool,
+) where {K}
+    if key_or_keys isa AbstractRange || key_or_keys isa AbstractVector
+        if (K !== Any && typeof(key_or_keys) <: K) || (K === Any && haskey(positions, key_or_keys))
+            _append_dirty_key!(dirty_keys, positions, keys, key_or_keys, record)
+        else
+            for k in key_or_keys
+                _append_dirty_key!(dirty_keys, positions, keys, k, record)
+            end
+        end
+    else
+        _append_dirty_key!(dirty_keys, positions, keys, key_or_keys, record)
+    end
+    return nothing
+end
+
+_collect_dirty_keys!(
+    ::Vector{Int}, ::Tuple{}, ::Int, ::Int, ::Any, ::Val, ::Bool
+) = throw(BoundsError())
+@inline function _collect_dirty_keys!(
+    dirty_keys::Vector{Int},
+    groups::Tuple,
+    group::Int,
+    index::Int,
+    key_or_keys,
+    iter_mode::Val{F},
+    record::Bool,
+) where {F}
+    if group == 1
+        block = first(groups).blocks[index]
+        return _append_dirty_keys!(dirty_keys, block.positions, block.keys, key_or_keys, iter_mode, record)
+    end
+    return _collect_dirty_keys!(dirty_keys, Base.tail(groups), group - 1, index, key_or_keys, iter_mode, record)
+end
+
+function _collect_collection_dirty_keys!(
+    dirty_keys::Vector{Int},
+    collection::SolutionCollection,
+    name::Symbol,
+    key_or_keys,
+    iter_mode::Val{F},
+    record::Bool,
+) where {F}
+    group, index = getfield(collection, :positions)[name]
+    return _collect_dirty_keys!(
+        dirty_keys, getfield(collection, :groups), group, index, key_or_keys, iter_mode, record
+    )
+end
+
 """Return one primal value directly, without materializing result collections."""
 function primal(s::Solution, block::Symbol, key=nothing)
     _check_current(s)
