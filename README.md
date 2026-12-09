@@ -15,14 +15,40 @@ Instead of writing a `build_model` function **and** a separate imperative `updat
 
 ---
 
-## Side-by-side: imperative updates vs `@model`
+## Side-by-side: `@model` vs imperative updates
 
 <table>
 <tr>
-<th>Persistent JuMP (build + manual setter routine)</th>
 <th>ReactiveModel (single declarative definition)</th>
+<th>Persistent JuMP (build + manual setter routine)</th>
 </tr>
 <tr>
+<td>
+
+```julia
+using ReactiveModel
+
+@model Dispatch(data, point) begin
+    G = 1:length(data.cap)
+    @variable p[g in G] in [0.0, data.cap[g] * point.avail]
+    @constraint bal sum(p[g] for g in G) == data.demand[point.t]
+    @objective Min sum(
+        data.cost[g] * point.fuel * p[g] for g in G
+    )
+end
+
+# Fixed study arrays (not isbits):
+data = (cap=[80.0, 60.0], cost=[40.0, 70.0], demand=[100.0, 110.0])
+p1   = (t=1, avail=1.0, fuel=1.0)
+prob = LinearProblem(Dispatch, data, p1)
+
+# Per-solve isbits point (data stays inside prob):
+p2   = (t=2, avail=0.9, fuel=1.1)
+sol  = solve(prob, p2)
+cost = objective_value(sol)
+```
+
+</td>
 <td>
 
 ```julia
@@ -60,33 +86,6 @@ cost = solve_step!(s, data, p2)
 ```
 
 </td>
-<td>
-
-```julia
-using ReactiveModel
-
-@model Dispatch(data, point) begin
-    G = 1:length(data.cap)
-    @variable p[g in G] in [0.0, data.cap[g] * point.avail]
-    @constraint bal sum(p[g] for g in G) == data.demand[point.t]
-    @objective Min sum(
-        data.cost[g] * point.fuel * p[g] for g in G
-    )
-end
-
-# Fixed study arrays wrapped once in ConstData:
-data  = (cap=[80.0, 60.0], cost=[40.0, 70.0], demand=[100.0, 110.0])
-study = ConstData(Dispatch(data), data)
-p1    = (t=1, avail=1.0, fuel=1.0)
-prob  = LinearProblem(study, p1)
-
-# Per-solve isbits point (data stays inside prob):
-p2   = (t=2, avail=0.9, fuel=1.1)
-sol  = solve(prob, p2)
-cost = objective_value(sol)
-```
-
-</td>
 </tr>
 </table>
 
@@ -113,9 +112,8 @@ using ReactiveModel
     @objective Min sum(data.cost[g] * production[g] for g in 1:2)
 end
 
-data  = (capacity=[80.0, 60.0], cost=[40.0, 70.0], demand=[100.0, 110.0])
-study = ConstData(Dispatch(data), data)          # attach read-only study data once
-prob  = LinearProblem(study, (t=1,); backend=HiGHSBackend(), safe_mode=true)
+data = (capacity=[80.0, 60.0], cost=[40.0, 70.0], demand=[100.0, 110.0])
+prob = LinearProblem(Dispatch, data, (t=1,); backend=HiGHSBackend(), safe_mode=true)
 
 sol1  = solve(prob, (t=1,))                      # builds & solves at t=1
 cost1 = objective_value(sol1)                    # 4600.0
@@ -168,12 +166,10 @@ Keep the package root free of `LocalPreferences.toml` for daily `"dev"` work, an
 
 ## Core rules in 30 seconds
 
-1. **`data` (`ConstData`)** holds arrays, dicts and graphs by reference—keep them constant during solves, and call `rebuild!(problem)` if you mutate them (or `invalidate!(problem, :family[, key])` when only one family's numbers changed, e.g. Bellman cuts written in place: the solver basis is kept).
+1. **`data`** holds arrays, dicts and graphs by reference—keep them constant during solves, and call `rebuild!(problem)` if you mutate them (or `invalidate!(problem, :family[, key])` when only one family's numbers changed, e.g. Bellman cuts written in place: the solver basis is kept).
 2. **`point` (`Parameters`)** is an `isbits` `NamedTuple` or `struct` (e.g. `(t=1, scenario=2)`) with a fixed concrete type per `LinearProblem`. It is optional: `@model Plan(data)` + `LinearProblem(Plan, data)` + `solve(problem)` solves a static model.
 3. **`Solution` is a reused live view**—copy scalars or vectors (`[primal(sol, :x, i) for i in I]`) before the next `solve`.
-4. **Concurrency**—give each worker task its own workspace via `similar(problem)` sharing read-only `ConstData`.
-
-*Shortcut:* `LinearProblem(Dispatch, data, point)` is equivalent to `LinearProblem(ConstData(Dispatch(data), data), point)`.
+4. **Concurrency**—give each worker task its own workspace via `similar(problem)` sharing read-only study data.
 
 ## License
 
