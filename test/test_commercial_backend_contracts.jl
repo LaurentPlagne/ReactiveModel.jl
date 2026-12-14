@@ -2,6 +2,10 @@ module CommercialBackendContractTests
 
 using Test
 using ReactiveModel
+using ReactiveModel: backend_change_col_bounds!, backend_change_cols_bounds!,
+    update_variable_block_bounds!, update_constraint_rhs!,
+    update_constraint_variable_coefficients!, backend_update_objective_coefficients!,
+    backend_write_to_file, update_constraint_block_rhs!
 const RM = ReactiveModel
 
 @testset "CPLEX unsupported operations fail without native access" begin

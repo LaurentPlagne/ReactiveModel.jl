@@ -1,6 +1,8 @@
 module ArchitectureTests
 using Test
 using ReactiveModel
+using ReactiveModel: AbstractBackend, backend_has_duals, AbstractConstraint, rhs_value,
+    Workspace
 
 struct MissingRHS <: AbstractConstraint end
 ReactiveModel.lhs_terms!(::MissingRHS, emit, data, point, key) = set_coeff!(emit, :x, 1.0)

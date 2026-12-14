@@ -3,6 +3,7 @@ module ReactiveModelPublicationAudit
 
 using Test
 using ReactiveModel
+using ReactiveModel: variable_bounds, variable_block_keys
 import ReactiveModel as RM
 
 @model AliasedDemand(data, point) begin

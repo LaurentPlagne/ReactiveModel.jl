@@ -1,5 +1,6 @@
 using Test
 using ReactiveModel
+using ReactiveModel: update_constraint_variable_coefficients!, backend_write_to_file
 
 @testset "Optional backend availability and unsupported ClpJL operations" begin
     if Base.get_extension(ReactiveModel, :ReactiveModelTinyHiGHSExt) === nothing

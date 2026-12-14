@@ -69,7 +69,13 @@ function Workspace{P}(backend::B, definition::ProblemDefinition; safe_mode::Bool
 end
 
 """
-    LinearProblem(const_data, initial_parameters; backend=HiGHSBackend(), safe_mode=false)
+    LinearProblem(Model, data, point; backend=HiGHSBackend(), safe_mode=false, mode=nothing)
+    LinearProblem(StaticModel, data; kwargs...)
+    LinearProblem(const_data, initial_parameters; kwargs...)
+
+For a model declared with `@model Dispatch(data, point)`, start with
+`problem = LinearProblem(Dispatch, data, p1)` and call `solve(problem, p1)`.
+Use the `ConstData` form to share a prepared definition across problems.
 
 A fixed study paired with its reusable numerical workspace. `initial_parameters`
 sets the parameter type and is retained for cloning before the first solve.
@@ -282,9 +288,10 @@ solutions. Call this after any mutation of `ConstData.data`, before the next
 solve, even if the parameter point changes. Rebuild every problem sharing the
 mutated data, with no concurrent solves or result queries during the change.
 
-The existing definition and its family keys are retained: changing numerical
-tables of the same shape is supported; changing topology, dimensions, or index
-spaces requires constructing a new definition and problem. The wrapper
+If you know every affected family or key, you can instead use [`invalidate!`](@ref)
+on each affected problem. A replacement `ConstData` must preserve the ordered
+variable and constraint keys, domains and senses. Changing the structure or key
+order requires constructing a new definition and problem. The wrapper
 `LinearProblem` is retained, but numerical buffers may be reallocated.
 
 If assembly or backend initialization throws, the current solution is invalid
@@ -345,7 +352,7 @@ leaves the clone unbuilt until its first solve.
 
 Unlike `deepcopy` (which is prohibited because solver backends contain non-shareable native
 C pointers or stateful workspaces), `similar` provisions a new, isolated solver backend
-and clean numerical workspace while sharing study data whose contents remain read-only between rebuilds.
+and clean numerical workspace while sharing study data that must remain read-only during concurrent use.
 The clone inherits safe mode by default but starts a separate empty update report.
 HiGHS options configured through RM are retained, but the native model, basis
 and solution are not copied. Passing `backend=...` supplies a new configuration.

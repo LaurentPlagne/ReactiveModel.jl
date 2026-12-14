@@ -7,7 +7,7 @@ function check(mode::String)
     mode in ("test", "docs") || throw(ArgumentError("expected test or docs"))
     root = dirname(@__DIR__)
     stage = mktempdir(; prefix="reactivemodel-ci-")
-    for name in ("Project.toml", "LICENSE", "src", "ext", "test", "examples")
+    for name in ("Project.toml", "LICENSE", "README.md", "src", "ext", "test", "examples")
         cp(joinpath(root, name), joinpath(stage, name))
     end
     julia = Base.julia_cmd()

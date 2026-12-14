@@ -1,6 +1,7 @@
 module ObjectiveCompositionTests
 using Test
 using ReactiveModel
+using ReactiveModel: AbstractObjective, has_changed, objective_terms!
 
 @model SharedCost(data, point) begin
     @external_variables x

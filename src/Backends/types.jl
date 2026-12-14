@@ -26,7 +26,7 @@ override them. `HiGHSBackend` is the reference implementation.
 `backend_has_duals` defaults to `true` and needs overriding only when it can
 be `false` (a MIP, for `HiGHSBackend`). `backend_change_cols_bounds!`,
 `backend_change_cols_bounds_scratch` and `backend_flush_row_bounds!` are part
-of the exported surface but are not called by this package's own update path
+of the qualified backend API but are not called by this package's own update path
 today; a backend may leave them at their defaults.
 """
 abstract type AbstractBackend end

@@ -415,3 +415,35 @@ macro model(sig, body)
 
     return esc(_build_model_expr(model_name, data_sym, param_sym, body, __source__; default_nothing_data))
 end
+
+"""
+Declare a scalar or indexed variable family with optional bounds and domain, e.g. `@variable x[i in 1:3] in [0, 10]`.
+Use this declaration inside [`@model`](@ref).
+"""
+macro variable(args...)
+    throw(ArgumentError("@variable must appear inside @model"))
+end
+
+"""
+Declare a named affine relation, e.g. `@constraint demand sum(x[i] for i in 1:3) >= point.d`.
+Use this declaration inside [`@model`](@ref).
+"""
+macro constraint(args...)
+    throw(ArgumentError("@constraint must appear inside @model"))
+end
+
+"""
+Declare the affine objective and direction, e.g. `@objective Min x + 2y`.
+Use this declaration inside [`@model`](@ref).
+"""
+macro objective(args...)
+    throw(ArgumentError("@objective must appear inside @model"))
+end
+
+"""
+Declare variable families supplied by another definition, e.g. `@external_variables x y`.
+Use this declaration inside [`@model`](@ref).
+"""
+macro external_variables(args...)
+    throw(ArgumentError("@external_variables must appear inside @model"))
+end

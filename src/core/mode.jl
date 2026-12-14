@@ -26,7 +26,7 @@ Return the compile-time default execution mode configured for `ReactiveModel` vi
   debugging, while enforcing the exact same mathematical and `isbits`/key contracts.
 - `:trim_safe`: concrete per-family specialization, bounded tuple plans, and
   static `@cfunction` execution boundaries required for `juliac --trim=safe` AOT
-  binaries and zero-allocation inner loops.
+  binaries. Warm scalar updates can avoid Julia heap allocations.
 """
 @inline execution_mode() = _DEFAULT_EXECUTION_MODE
 @inline _default_mode_val() = Val{_DEFAULT_EXECUTION_MODE}()

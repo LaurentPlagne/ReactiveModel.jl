@@ -939,7 +939,7 @@ end
 """
     ConstData(definition, data=nothing)
 
-Study data held by reference and treated as read-only between rebuilds.
+Study data held by reference and treated as read-only during solves.
 `definition` contains the fixed variable and constraint families; `data` can
 contain dynamically sized arrays, dictionaries, and mutable structs. It does
 not need to be `isbits`.
@@ -947,7 +947,8 @@ not need to be `isbits`.
 ReactiveModel does not copy, freeze, or monitor these objects. The application
 must keep their contents constant while solving. After modifying study data,
 call [`rebuild!`](@ref) on every problem sharing those data before solving again,
-even if the parameter point also changes. Otherwise cached formulas and solver
+even if the parameter point also changes. Alternatively, use [`invalidate!`](@ref)
+when all affected families or keys are known. Otherwise cached formulas and solver
 state may be stale. Changing family keys or dimensions requires a new definition.
 """
 struct ConstData{D,F<:ProblemDefinition}
@@ -978,8 +979,8 @@ between solves: selectors such as time-step or scenario indices, or numerical
 state such as an initial stock. The constructor requires an `isbits` value,
 which ReactiveModel retains by value as the previous parameter snapshot.
 All points passed to one problem must have the same concrete type. Dynamically
-sized arrays belong in [`ConstData`](@ref), whose contents stay constant between
-calls to [`rebuild!`](@ref).
+sized arrays belong in [`ConstData`](@ref), whose numerical edits require
+[`rebuild!`](@ref) or explicit [`invalidate!`](@ref) calls.
 """
 struct Parameters{P}
     value::P

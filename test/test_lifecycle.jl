@@ -1,6 +1,7 @@
 module LifecycleTests
 using Test
 using ReactiveModel
+using ReactiveModel: AbstractBackend
 
 @noinline function checked_value(data, stage::Symbol, value)
     data.calls[] += 1

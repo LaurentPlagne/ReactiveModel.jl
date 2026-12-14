@@ -7,13 +7,14 @@ using ReactiveModel
 end
 
 data = (capacity=[80.0, 60.0], cost=[40.0, 70.0], demand=[100.0, 110.0])
-problem = LinearProblem(ConstData(Dispatch(data), data), (t=1,);
-                        backend=HiGHSBackend(), safe_mode=true)
+problem = LinearProblem(Dispatch, data, (t=1,); safe_mode=true)
 
-first_cost = objective_value(problem, (t=1,))
+saved = snapshot(solve(problem, (t=1,)))
+first_cost = objective_value(saved)
 solution = solve(problem, (t=2,))
 second_cost = objective_value(solution)
-production = [primal(solution, :production, g) for g in 1:2]
+production = copy(primal_values(solution, :production))
+@assert primal_values(saved, :production) ≈ [80.0, 20.0]
 
 @assert isapprox(first_cost, 4600.0)
 @assert isapprox(second_cost, 5300.0)

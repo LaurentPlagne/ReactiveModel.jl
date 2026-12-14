@@ -1,6 +1,7 @@
 module ReactiveModelExamples
 
 using ..ReactiveModel
+using ..ReactiveModel: AbstractVariable, AbstractConstraint, AbstractObjective
 import ..ReactiveModel: lower_bound, upper_bound, lhs_terms!, rhs_value, objective_terms!, set_coeff!, @coeff
 
 export DispatchConstData, DispatchParameters, dispatch_const_data, dispatch_definition,

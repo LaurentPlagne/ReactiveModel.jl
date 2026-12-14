@@ -1,5 +1,6 @@
 using Test
 using ReactiveModel
+using ReactiveModel: AbstractVariable, AbstractConstraint, AbstractObjective, Workspace
 import ReactiveModel: lower_bound, upper_bound, lhs_terms!, rhs_value, objective_terms!, @coeff
 include(joinpath(@__DIR__, "..", "examples", "examples.jl"))
 using .ReactiveModelExamples
@@ -130,8 +131,8 @@ end
                 (emit, data, parameters, key) -> (@coeff emit x ← 1.0),
                 (data, parameters, key) -> 7.0,
             ),
-            hole=ConstraintBlock(
-                :hole,
+            empty_rows=ConstraintBlock(
+                :empty_rows,
                 Tuple{Int}[],
                 :eq,
                 (emit, data, parameters, key) -> error("empty constraint block evaluated"),
@@ -143,8 +144,8 @@ end
 
     @test isempty(definition.variables.hole.keys)
     @test eltype(definition.variables.hole.keys) === Int
-    @test isempty(definition.constraints.hole.keys)
-    @test eltype(definition.constraints.hole.keys) === Tuple{Int}
+    @test isempty(definition.constraints.empty_rows.keys)
+    @test eltype(definition.constraints.empty_rows.keys) === Tuple{Int}
     @test_throws ArgumentError VariableBlock(:untyped, Any[]; lower=0.0, upper=1.0)
     @test_throws ArgumentError ConstraintBlock(
         :untyped,
@@ -159,8 +160,8 @@ end
         @test objective_value(solution) == 7.0
         @test primal(solution, :x) == 7.0
         @test isempty(solution.variables.hole.values)
-        @test isempty(solution.constraints.hole.duals)
-        @test isempty(solution.constraints.hole.activities)
+        @test isempty(solution.constraints.empty_rows.duals)
+        @test isempty(solution.constraints.empty_rows.activities)
     end
 end
 
@@ -943,3 +944,6 @@ include("test_lifecycle.jl")
 include("test_execution_modes.jl")
 include("test_schema.jl")
 include("test_incremental_rows.jl")
+include("test_snapshot.jl")
+include("test_public_api.jl")
+include("test_readme.jl")

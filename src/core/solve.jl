@@ -209,7 +209,14 @@ function objective_value(lp::LinearProblem{C,P,B}, parameters) where {C,P,B}
     return _current_objective(lp)
 end
 
-"""Solve at `parameters` and return the reusable, lazily materialized live `Solution`."""
+"""
+    solve(problem[, point])
+
+Solve at the supplied point or the current point. Returns a reusable live
+[`Solution`](@ref). Even a call to `objective_value(problem, point)` may change
+its contents. Use `snapshot(solve(problem, point))` to retain one result.
+Nonoptimal outcomes raise [`SolveError`](@ref).
+"""
 solve(lp::LinearProblem) = solve(lp, lp.numerical_updates.state.current[])
 
 function solve(lp::LinearProblem{C,P,B}, parameters) where {C,P,B}
@@ -284,9 +291,10 @@ With no additional arguments, all variable, constraint and objective formulas
 are reevaluated. Passing a family `name` (`:objective` or a declared
 variable/constraint name), a collection of family `names`, or a specific `key`
 (including tuple keys such as `(1, 2)`) or `AbstractRange`/`AbstractVector` of
-keys restricts reevaluation to those targets in `O(|dirty|)` time when solving
-in normal mode, while preserving `safe_mode=true` detection for any modified
-entry outside the invalidated keys.
+keys forces reevaluation of those targets. Other changes in the point still
+trigger their usual predicates. In safe mode all formulas are checked.
+Include every affected target in each problem sharing the data. Use `rebuild!`
+when uncertain and construct a new problem if the structure or key order changes.
 """
 function invalidate!(lp::LinearProblem)
     _invalidate_mark!(lp)
@@ -407,9 +415,12 @@ end
 """
     primal_values(lp::LinearProblem, name::Symbol)
     primal_values(sol::Solution, name::Symbol)
+    primal_values(saved::SolutionSnapshot, name::Symbol)
 
 Return a zero-allocation contiguous view of the solved primal values for the
-variable family `name`.
+variable family `name`. A live view can be overwritten by the next solve.
+Use `copy(primal_values(sol, name))` to keep one family or [`snapshot`](@ref)
+to keep the entire solution. Treat these views as read-only.
 """
 function primal_values(lp::LinearProblem, name::Symbol)
     (lp.built && lp.workspace.last_status === :optimal) ||

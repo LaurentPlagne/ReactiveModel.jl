@@ -1,5 +1,6 @@
 using Test
 using ReactiveModel
+using ReactiveModel: backend_write_to_file
 import ReactiveModel as RM
 using ClpJL
 

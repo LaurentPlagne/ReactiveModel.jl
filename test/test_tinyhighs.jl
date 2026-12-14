@@ -1,6 +1,7 @@
 module TinyHiGHSExtensionTests
 using Test
 using ReactiveModel
+using ReactiveModel: backend_write_to_file
 import TinyHiGHS
 
 struct CollidingKey

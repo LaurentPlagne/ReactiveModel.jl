@@ -1,6 +1,7 @@
 module NumericBoundsTests
 
 using Test, ReactiveModel
+using ReactiveModel: AbstractVariable
 const RM = ReactiveModel
 
 pair_bounds(data, point) = (point.lo, point.hi)

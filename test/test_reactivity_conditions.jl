@@ -4,6 +4,7 @@ using ReactiveModel
 module ReactivityConditionsTests
 using Test
 using ReactiveModel
+using ReactiveModel: has_changed, lhs_has_changed, rhs_has_changed
 const RM = ReactiveModel
 
 @model Explicit(data, point) begin

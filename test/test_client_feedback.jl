@@ -2,6 +2,8 @@ module ClientFeedbackTests
 
 using Test
 using ReactiveModel
+using ReactiveModel: backend_write_to_file, variable_bounds_values, variable_column,
+    constraint_row, variable_block_names, constraint_block_names
 import ReactiveModel as RM
 
 """Docstring attached to a declarative ReactiveModel."""

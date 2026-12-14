@@ -1,6 +1,7 @@
 module AffineDSLTests
 using Test
 using ReactiveModel
+using ReactiveModel: has_changed, lhs_has_changed, rhs_has_changed
 import ReactiveModel as RM
 
 @model Aliases(data, point) begin

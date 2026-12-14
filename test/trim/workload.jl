@@ -1,6 +1,9 @@
 module ReactiveModelTrimWorkload
 
 using ReactiveModel
+using ReactiveModel: backend_has_duals, backend_write_to_file, AbstractVariable,
+    variable_bounds_values, variable_column, constraint_row, variable_block_names,
+    constraint_block_names
 
 @model TypedLP(data, point) begin
     @variable x[i in 1:data.n] in [0.0, data.capacity[i] + point.extra] update_when :extra
@@ -53,6 +56,7 @@ function verify_lp(n::Int; backend=HiGHSBackend())
     primal(sol, :pair, (:first, 1)) == 0.0 || return false
     activity(sol, :floor, 1) == 3.0 || return false
     dual(sol, :floor, 1) == 2.0 || return false
+    retained = snapshot(sol)
     saved = sol.variables.x
     sol.variables.label[:first] == 0.0 || return false
     sol.variables.pair[(:second, 2)] == 0.0 || return false
@@ -68,6 +72,9 @@ function verify_lp(n::Int; backend=HiGHSBackend())
     p3 = (a=2.0, rhs=4.0, cost=4.0, extra=1.0)
     objective_value(lp, p3) == 16.0n || return false
     saved[1] == 1.5 || return false
+    primal(retained, :x, 1) == 1.5 || return false
+    activity(retained, :floor, 1) == 3.0 || return false
+    dual(retained, :floor, 1) == 2.0 || return false
     independent = similar(lp)
     objective_value(independent, p3) == 16.0n || return false
 

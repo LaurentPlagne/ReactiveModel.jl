@@ -706,6 +706,7 @@ function _clp_reload!(backend::ClpBackend)
     return nothing
 end
 
+"""Discard the Clp simplex basis while preserving the current numerical model."""
 function backend_reset_basis!(backend::ClpBackend)
     if backend.inner != C_NULL && !isempty(backend.a_start)
         _clp_reload!(backend)

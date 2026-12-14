@@ -1,5 +1,7 @@
 using Test
 using ReactiveModel
+using ReactiveModel: backend_change_cols_bounds!, backend_set_objective_sense!, backend_solve!,
+    backend_has_duals, backend_write_to_file
 import ReactiveModel as RM
 using HiGHS_jll
 

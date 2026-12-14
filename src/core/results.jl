@@ -420,3 +420,54 @@ function activity(s::Solution, block::Symbol, key=nothing)
         init=0.0,
     )
 end
+
+"""
+    SolutionSnapshot
+
+A retained result returned by [`snapshot`](@ref). It has no reference to the
+backend or workspace. Its numerical arrays belong to this result. Treat family
+keys and lookup metadata as read-only, as for live solutions.
+"""
+struct SolutionSnapshot{V,C}
+    objective_value::Float64
+    termination_status::Symbol
+    variables::V
+    constraints::C
+end
+
+"""
+    snapshot(solution)
+
+Capture the objective, status, primals, row duals and activities of a current
+solution. The result remains readable after further solves, failures, rebuilds
+and `close`. This allocates storage for all variables and rows. To retain only
+one family, use `copy(primal_values(solution, :production))`. For a cost history,
+collect `objective_value(problem, point)` directly.
+"""
+function snapshot(s::Solution)
+    _check_current(s)
+    return SolutionSnapshot(
+        objective_value(s), termination_status(s), _materialize_variables(s), _materialize_constraints(s),
+    )
+end
+
+objective_value(s::SolutionSnapshot) = s.objective_value
+termination_status(s::SolutionSnapshot) = s.termination_status
+is_optimal(s::SolutionSnapshot) = termination_status(s) === :optimal
+
+# Resolve the key inside its typed group so mixed-key snapshots stay inferable
+# under safe trimming. The collection stores numerical values per family.
+@inline function _snapshot_value(collection, name, key, field)
+    family = collection[name]
+    position = _family_position(collection, name, key) - family.offset
+    return getproperty(family, field)[position]
+end
+
+primal(s::SolutionSnapshot, name::Symbol, key=nothing) =
+    _snapshot_value(s.variables, name, key, :values)
+dual(s::SolutionSnapshot, name::Symbol, key=nothing) =
+    _snapshot_value(s.constraints, name, key, :duals)
+activity(s::SolutionSnapshot, name::Symbol, key=nothing) =
+    _snapshot_value(s.constraints, name, key, :activities)
+
+primal_values(s::SolutionSnapshot, name::Symbol) = view(s.variables[name].values, :)

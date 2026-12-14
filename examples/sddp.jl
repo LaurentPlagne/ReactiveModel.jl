@@ -55,7 +55,7 @@ end
 function make_stages(cut_budget)
     data = [stage_data(t, cut_budget) for t in 1:3]
     point = (stock=INITIAL_STOCK, inflow=0.0)
-    problems = [LinearProblem(ConstData(HydroStage(d), d), point) for d in data]
+    problems = [LinearProblem(HydroStage, d, point) for d in data]
     data, problems
 end
 
@@ -77,7 +77,7 @@ function exact_value(first_stage, incoming, observed_inflow)
             probability=probability, cost=[COSTS[t] for t in stage],
             capacity=CAPACITY, demand=DEMAND)
     point = (stock=Float64(incoming),)
-    problem = LinearProblem(ConstData(ScenarioTree(data), data), point)
+    problem = LinearProblem(ScenarioTree, data, point)
     objective_value(problem, point)
 end
 

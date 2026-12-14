@@ -69,6 +69,7 @@ end
 module GroupedPlanConstructionValidation
 using Test
 using ReactiveModel
+using ReactiveModel: AbstractVariable, AbstractConstraint
 
 struct GroupVariable{N} <: AbstractVariable end
 struct GroupRow{N} <: AbstractConstraint end

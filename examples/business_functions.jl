@@ -36,7 +36,7 @@ initial_point() = (temperature=20.0,availability=1.0,load_factor=0.7,boost=false
 
 function run_study(;backend=HiGHSBackend())
     data=study_data()
-    problem=LinearProblem(ConstData(BusinessDispatch(data),data),initial_point();backend,safe_mode=true)
+    problem=LinearProblem(BusinessDispatch, data, initial_point();backend,safe_mode=true)
     values=Float64[]
     # A driver may branch, skip candidates or revisit points. No numerical
     # setters, model indices or update order appear in this control flow.
@@ -62,7 +62,7 @@ function demonstrate_missed_update(;backend=HiGHSBackend())
     data=study_data()
     first=initial_point()
     hot=merge(first,(temperature=35.0,))
-    problem=LinearProblem(ConstData(IncompleteCapacity(data),data),first;backend,safe_mode=true)
+    problem=LinearProblem(IncompleteCapacity, data, first;backend,safe_mode=true)
     @assert objective_value(problem,first)==30.0
     # Availability is unchanged. The predicate misses the temperature effect;
     # safe mode still applies the capacity change before solving.

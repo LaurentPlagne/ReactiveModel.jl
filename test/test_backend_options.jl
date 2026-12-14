@@ -2,6 +2,7 @@ module BackendOptionTests
 
 using Test
 using ReactiveModel
+using ReactiveModel: AbstractBackend
 import ReactiveModel as RM
 
 @model OptionCascadeModel(data, point) begin
