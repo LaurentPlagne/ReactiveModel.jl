@@ -5,7 +5,10 @@ against three progressive JuMP update patterns (idiomatic, block-guarded,
 flat-buffer diff) across HiGHS and Clp in both 1T and 8T (`ThreadTeams`).
 
     julia --startup-file=no --project=benchmarks -t 8 \\
-        benchmarks/sdp_benchmark.jl [output.toml] [passes=7]
+        benchmarks/sdp_benchmark.jl [output.toml] [passes=7] [--modes]
+
+Pass --modes in a default dev environment for the one-thread HiGHS
+comparison (both RM modes and three JuMP update policies).
 
 Dimensions (fixed):
 - R = 3 reservoirs in cascade (r = 1 -> 2 -> 3)
@@ -746,12 +749,13 @@ function clp_optimizer()
 end
 
 function build_worker_states(variant::Symbol, data::SDPData, p0::PointT, nworkers::Int)
-    if variant === :rm_highs || variant === :rm_clp
-        backend = variant === :rm_highs ?
+    if variant in (:rm_highs, :rm_clp, :rm_highs_dev, :rm_highs_trim_safe)
+        backend = variant !== :rm_clp ?
             HiGHSBackend(; (Symbol(k) => v for (k, v) in HIGHS_OPTIONS)...) :
             ClpBackend()
-        def = HydroThermalSDP(data)
-        base = LinearProblem(ConstData(def, data), p0; backend=backend)
+        mode = variant === :rm_highs_trim_safe ? :trim_safe :
+               variant === :rm_highs_dev ? :dev : execution_mode()
+        base = LinearProblem(HydroThermalSDP, data, p0; backend, mode)
         RM.solve(base, p0)
         return [w == 1 ? RMState(base) : RMState(similar(base)) for w in 1:nworkers]
     elseif variant === :jump_highs_idiomatic
@@ -955,18 +959,26 @@ function kernel_allocations(runner::SDPRunner)
     @allocated run_sdp!(runner)
 end
 
-function run_campaign(; output_path=joinpath(@__DIR__, "sdp_results.toml"), passes::Int=7, nworkers::Int=8)
+function run_campaign(; output_path=joinpath(@__DIR__, "sdp_results.toml"), passes::Int=7,
+                      nworkers::Int=8, compare_modes::Bool=false)
+    if compare_modes
+        execution_mode() === :dev || error("Start in dev mode to compare both execution modes")
+        nworkers = 1
+    end
+    variants = compare_modes ?
+        (:rm_highs_dev, :rm_highs_trim_safe, :jump_highs_idiomatic, :jump_highs_guarded, :jump_highs_flat) :
+        VARIANTS
     passes > 0 || throw(ArgumentError("passes must be positive"))
     Threads.nthreads() >= nworkers ||
         error("Need at least $nworkers Julia threads (got $(Threads.nthreads())); run with -t $nworkers")
-    execution_mode() === :trim_safe ||
+    compare_modes || execution_mode() === :trim_safe ||
         @warn "ReactiveModel is NOT in trim_safe mode (current: $(execution_mode())). Set execution_mode=\"trim_safe\" in LocalPreferences.toml."
 
     dual_check = verify_dual_sign_finite_difference()
     safe_check = verify_safe_mode()
 
     configs = NamedTuple[]
-    for nw in (1, nworkers), v in VARIANTS
+    for nw in unique((1, nworkers)), v in variants
         push!(configs, (variant=v, nworkers=nw, runner=build_runner(v, nw)))
     end
 
@@ -1059,7 +1071,11 @@ function run_campaign(; output_path=joinpath(@__DIR__, "sdp_results.toml"), pass
             "cpu" => Sys.cpu_info()[1].model,
             "julia_threads" => Threads.nthreads(),
             "threadteams_workers" => ThreadTeams.nworkers(),
-            "execution_mode" => String(execution_mode()),
+            "execution_mode" => compare_modes ? "per_variant" : String(execution_mode()),
+            "jump_version" => string(pkgversion(JuMP)),
+            "highs_version" => string(pkgversion(HiGHS)),
+            "highs_jll_version" => string(pkgversion(RM.HiGHS_jll)),
+            "platform" => Sys.MACHINE,
             "passes" => passes,
             "R" => R, "G" => G, "H" => H, "T" => T, "S" => S, "K" => K, "M" => M,
             "ncols" => NCOLS, "nrows" => NROWS,
@@ -1092,9 +1108,16 @@ function run_campaign(; output_path=joinpath(@__DIR__, "sdp_results.toml"), pass
     end
 
     println("\n=== SDP Benchmark Summary (T=$T, K=$K, S=$S, M=$M -> $TOTAL_LPS LPs, $NCOLS cols x $NROWS rows) ===")
-    println("Mode: $(execution_mode()), Julia $(VERSION), Passes=$passes")
+    println("Mode: ", report["metadata"]["execution_mode"], ", Julia $(VERSION), Passes=$passes")
     @printf("Reference Q1(v_init)=%.6f  MC_mean=%.6f  (safe_mode missed=%d, unnecessary=%d)\n",
             ref_q1, ref_mc, safe_check.total_missed, safe_check.total_unnecessary)
+    if nworkers == 1
+        for row in measurements
+            @printf("%-24s %8.2f ms  %12d Julia bytes\n",
+                    row["variant"], row["median_ms"], row["median_timed_bytes"])
+        end
+        return report
+    end
     println("\nVariant                 |  1T ms   | 1T us/LP |  8T ms   | 8T us/LP | 1T->8T | 1T Julia allocs")
     println("------------------------+----------+----------+----------+----------+--------+-----------------")
     for v in VARIANTS
@@ -1112,7 +1135,9 @@ end
 function main(args=ARGS)
     output_path = isempty(args) ? joinpath(@__DIR__, "sdp_results.toml") : args[1]
     passes = length(args) >= 2 ? parse(Int, args[2]) : 7
-    run_campaign(; output_path=output_path, passes=passes)
+    length(args) <= 2 || (length(args) == 3 && args[3] == "--modes") ||
+        error("expected [output.toml] [passes] [--modes]")
+    run_campaign(; output_path, passes, compare_modes=length(args) == 3)
 end
 
 end # module SDPBenchmark

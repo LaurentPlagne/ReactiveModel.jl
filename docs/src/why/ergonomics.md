@@ -68,6 +68,7 @@ end
 
 data = (G=2, cap=[80.0, 60.0], cost=[40.0, 70.0], demand=[100.0, 110.0])
 m    = build_dispatch(data)
+update_dispatch!(m, data, 1, 1.0)
 update_dispatch!(m, data, 2, 0.9)
 ```
 
@@ -85,9 +86,9 @@ update_dispatch!(m, data, 2, 0.9)
 end
 
 data  = (G=2, cap=[80.0, 60.0], cost=[40.0, 70.0], demand=[100.0, 110.0])
-study = ConstData(Dispatch(data), data)
-prob  = LinearProblem(study, (t=1, availability=1.0))
+prob  = LinearProblem(Dispatch, data, (t=1, availability=1.0))
 
+cost1 = objective_value(prob, (t=1, availability=1.0))
 sol = solve(prob, (t=2, availability=0.9))
 ```
 

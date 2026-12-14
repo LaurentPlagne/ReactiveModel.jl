@@ -25,7 +25,7 @@ end
 
 data = (indices=1:2, capacity=[10.0, 10.0])
 point = (scale=2.0, offset=1.0, rhs=6.0)
-problem = LinearProblem(ConstData(Name(data), data), point)
+problem = LinearProblem(Name, data, point)
 solution = solve(problem, point)
 @assert isapprox(objective_value(solution), 4.0)
 @assert all(isapprox(primal(solution, :x, i), 2.0) for i in data.indices)
@@ -44,7 +44,7 @@ optional `mode` keyword): `definition = Name(data)`.
 | **Declarations** | `@variable`, `@constraint`, `@objective` (at most one), `@external_variables` | `for` / `while` loops, `if` blocks around declarations, local `function` definitions, nested custom macros |
 | **Setup aliases** | `alias = expr` and tuple destructuring `a, b = expr` using `data`, `point`, and earlier aliases | Type annotations (`a::Float64 = ...`), reassignments, array mutations, or aliases referencing decision variables |
 | **Helper calls** | Pure functions `f(data, point, ...)` defined outside `@model` | Impure functions reading mutable global state |
-| **Name rules** | Unique variable names, unique constraint names, distinct iterator names | Shadowing `data`, `point`, setup aliases or variable names |
+| **Name rules** | Unique family names across variables and constraints, distinct iterator names | Family name `objective` and shadowing `data`, `point`, setup aliases or variable names |
 
 Setup aliases are copied into only the generated callbacks that reference them.
 Because callbacks may be evaluated more than once, any private memoization used
@@ -170,8 +170,8 @@ requests an update, all fragments emit their complete current contribution
 again. Safe mode checks the resulting aggregate objective and produces one
 objective diagnostic, rather than a diagnostic for each fragment.
 
-After changing study data, invalidate private memoization and call `rebuild!`
-on each affected problem. New keys require a new definition. To give a clone
+After changing study data, invalidate private memoization and follow the
+[update rules](concepts.md#Updating-study-data) for each affected problem. New keys require a new definition. To give a clone
 independent data, use `similar(problem; data=independent_data)` with the same
 data type and fixed keys. Concurrent problems must own independent mutable
 caches as well; closures capturing shared mutable state remain shared.

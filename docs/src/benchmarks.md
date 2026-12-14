@@ -166,8 +166,7 @@ end
   `backend` argument changes:
 
 ```julia
-study = ConstData(HydroThermalSDP(data), data)
-lp = LinearProblem(study, p0; backend=ClpBackend())   # 1.59 s -> 0.44 s (1T), 255 ms -> 90 ms (8T)
+lp = LinearProblem(HydroThermalSDP, data, p0; backend=ClpBackend())   # 1.59 s -> 0.44 s (1T), 255 ms -> 90 ms (8T)
 ```
 
 ## Scaling to 5,632 dynamic cuts: 6-reservoir SDDP (`benchmarks/sddp_benchmark.jl`)
@@ -198,17 +197,12 @@ minimal runnable implementation.
 
 ## Interactive `"dev"` mode vs `"trim_safe"` mode
 
-`Preferences.jl` lets you develop interactively without compilation lag and then
-switch to zero-allocation native execution without touching model code:
-
-- **`"dev"` (default)**: Fast interactive turnaround (`~2.0 s` cold build + solve
-  on a 25-family `@model`, `~50 ms` incremental edit with `Revise`, `25 B`
-  internal payload type); large repeated-update loops run **~2× slower in
-  steady state** than `"trim_safe"`, so switch to `"trim_safe"` for production
-  and benchmarks.
-- **`"trim_safe"`**: Activated via `LocalPreferences.toml`, specializing the hot
-  loop for zero Julia heap allocations and standalone AOT executables via
-  `juliac --trim=safe`.
+Use `dev` for interactive compilation. Use `trim_safe` to specialize the
+update kernels or build native applications. In the warmed tests, scalar
+bound and RHS changes and repeated updates of a fixed set of matrix entries
+can run without Julia heap allocations. Growing buffers, user callbacks and
+result snapshots can allocate. Native solver memory is measured separately.
+See [execution modes](guide/trimming.md#Switching-modes-in-practice).
 
 ## Run it yourself
 
@@ -222,7 +216,7 @@ julia --startup-file=no --project=benchmarks -t 8 benchmarks/sddp_benchmark.jl
 
 > [!NOTE]
 > `ReactiveModel` defaults to `execution_mode = "dev"`. To benchmark the
-> zero-allocation `"trim_safe"` path, add
+> specialized `"trim_safe"` path, add
 > `[ReactiveModel]\nexecution_mode = "trim_safe"` to `LocalPreferences.toml` in
 > the target project directory.
 

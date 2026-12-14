@@ -23,11 +23,10 @@ arrays belong in study data, whose contents stay constant between rebuilds.
 
 ## What if I change a study array?
 
-Call `rebuild!` on every problem sharing that data before solving again, even
-if the point also changes. RM does not detect external mutations. Stop concurrent
-solves and queries during the change. New family keys or dimensions require
-a new definition and problem. The [data guide](guide/concepts.md) includes an
-executed mutation/rebuild example.
+Stop concurrent solves and queries. Use `rebuild!` on every sharing problem,
+or target every affected family or key with `invalidate!` before solving again.
+Changes to the structure or key order require a new problem. See the
+[decision table](guide/concepts.md#Updating-study-data) and executable example.
 
 ## Can a coefficient become zero or nonzero?
 
@@ -38,7 +37,7 @@ fixed. This differs from adding a variable or constraint family. Consult the
 
 ## How do I retain a result?
 
-`solve` returns a reused live solution. Copy objective, primal or dual values
+`solve` returns a reused live solution. Use `snapshot(solution)` to retain the complete result, or copy scalar values
 into your own scalars or arrays before the next solve. A failed solve or rebuild
 invalidates earlier live results. The [solve-cycle guide](guide/solve-cycle.md)
 shows retention and recovery with checked examples.

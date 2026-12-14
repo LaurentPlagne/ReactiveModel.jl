@@ -52,7 +52,7 @@ nothing # hide
     end
     @objective Min sum(data.cost[point.t, data.arc_pos[a]] * flow[a] for a in data.arcs)
 end
-problem = LinearProblem(ConstData(NetworkFlow(data), data), (t=1,))
+problem = LinearProblem(NetworkFlow, data, (t=1,))
 nothing # hide
 ```
 
@@ -78,7 +78,7 @@ for t in 1:2
               sum((flows[i] for (i, a) in enumerate(arcs) if a[2] == n); init=0.0)
         @assert isapprox(net, data.injection[t, data.node_pos[n]]; atol=1e-8)
     end
-    fresh = LinearProblem(ConstData(NetworkFlow(data), data), (t=t,))
+    fresh = LinearProblem(NetworkFlow, data, (t=t,))
     value = objective_value(solution)
     @assert isapprox(value, objective_value(fresh, (t=t,)))
     push!(costs, value)

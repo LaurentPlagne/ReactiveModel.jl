@@ -132,11 +132,11 @@ representative points), create a selective workspace with
 independent solver state and results. Use `reset_update_report!(problem)` to
 start a fresh observation window.
 
-For repeated-solve benchmarks, zero-allocation inner loops or `juliac --trim=safe`
+For repeated-solve benchmarks, specialized inner loops or `juliac --trim=safe`
 binaries, combine `safe_mode=false` with `execution_mode = "trim_safe"` (see
 [data and dependencies](../guide/concepts.md) and
-[compilation and trimming](../guide/trimming.md)). Call `rebuild!` after any
-study-data mutation and create a new definition if family keys change.
+[compilation and trimming](../guide/trimming.md)). After study edits, follow the
+[update rules](../guide/concepts.md#Updating-study-data).
 
 From the repository root:
 

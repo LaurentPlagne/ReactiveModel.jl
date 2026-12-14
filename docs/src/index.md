@@ -1,96 +1,46 @@
 # ReactiveModel.jl
 
-`ReactiveModel.jl` solves a **fixed-structure linear or mixed-integer program
-(LP/MILP) repeatedly** across changing parameter points (time steps, scenarios,
-initial states). You write the equations and their `(data, point)` dependencies
-**once**; the library keeps a persistent HiGHS or Clp model in memory and pushes
-only actual numerical changes between solves.
+Write a linear or mixed-integer model **once** and solve it at many parameter
+points. ReactiveModel infers which bounds, coefficients and right-hand sides
+depend on the point. It updates a persistent solver when the numbers change.
 
-## Side-by-side: imperative updates vs `@model`
+Use it for fixed-structure LP/MILP families in simulations, scenario sweeps
+and dynamic programming. For nonlinear or conic models, solver callbacks or
+frequent structural edits, consider [JuMP](https://jump.dev/JuMP.jl/stable/).
 
-```@raw html
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem;align-items:start;">
-<div>
-<p><strong>Persistent JuMP (build + manual setter routine)</strong></p>
-```
+Start with [installation](installation.md) and [your first model](tutorials/first-model.md).
+If you already use JuMP, see the [translation guide](guide/from-jump.md).
 
-```julia
-using JuMP, HiGHS
+## One definition, two solves
 
-function build_dispatch(data)
-    m = Model(HiGHS.Optimizer)
-    set_silent(m)
-    G = 1:length(data.cap)
-    @variable(m, 0.0 <= p[g in G] <= data.cap[g])
-    @constraint(m, bal, sum(p[g] for g in G) == data.demand[1])
-    @objective(m, Min, sum(data.cost[g] * p[g] for g in G))
-    return (; m, p, bal)
-end
-
-function solve_step!(s, data, point)
-    for g in eachindex(data.cap)
-        set_upper_bound(s.p[g], data.cap[g] * point.avail)
-        set_objective_coefficient(
-            s.m, s.p[g], data.cost[g] * point.fuel
-        )
-    end
-    set_normalized_rhs(s.bal, data.demand[point.t])
-    optimize!(s.m)
-    return objective_value(s.m)
-end
-
-# Fixed study arrays (not isbits):
-data = (cap=[80.0, 60.0], cost=[40.0, 70.0], demand=[100.0, 110.0])
-s    = build_dispatch(data)
-
-# Per-solve isbits point:
-p2   = (t=2, avail=0.9, fuel=1.1)
-cost = solve_step!(s, data, p2)
-```
-
-```@raw html
-</div>
-<div>
-<p><strong>ReactiveModel (single declarative definition)</strong></p>
-```
-
-```julia
+```@example home
 using ReactiveModel
 
 @model Dispatch(data, point) begin
-    G = 1:length(data.cap)
+    G = eachindex(data.cap)
     @variable p[g in G] in [0.0, data.cap[g] * point.avail]
-    @constraint bal sum(p[g] for g in G) == data.demand[point.t]
-    @objective Min sum(
-        data.cost[g] * point.fuel * p[g] for g in G
-    )
+    @constraint balance sum(p[g] for g in G) == data.demand[point.t]
+    @objective Min sum(data.cost[g] * point.fuel * p[g] for g in G)
 end
 
-# Fixed study arrays wrapped once in ConstData:
-data  = (cap=[80.0, 60.0], cost=[40.0, 70.0], demand=[100.0, 110.0])
-study = ConstData(Dispatch(data), data)
-p1    = (t=1, avail=1.0, fuel=1.0)
-prob  = LinearProblem(study, p1)
+data = (cap=[80.0, 60.0], cost=[40.0, 70.0], demand=[100.0, 110.0])
+p1 = (t=1, avail=1.0, fuel=1.0)
+p2 = (t=2, avail=0.9, fuel=1.1)
 
-# Per-solve isbits point (data stays inside prob):
-p2   = (t=2, avail=0.9, fuel=1.1)
-sol  = solve(prob, p2)
-cost = objective_value(sol)
+prob = LinearProblem(Dispatch, data, p1)
+cost1 = objective_value(prob, p1)  # 4600.0
+cost2 = objective_value(prob, p2)  # 6094.0
+@assert cost1 ≈ 4600 && cost2 ≈ 6094 # hide
+(cost1, cost2)
 ```
 
-```@raw html
-</div>
-</div>
-```
+The first solve dispatches 80 and 20 MW. At the second point the cheaper
+generator can deliver only 72 MW, so the other supplies 38 MW. Both prices
+rise by 10%. The same equations determine the new bounds, demand and costs.
 
-[JuMP](https://jump.dev/JuMP.jl/stable/),
-[MathOptInterface](https://jump.dev/MathOptInterface.jl/stable/) and
-[ParametricOptInterface](https://jump.dev/ParametricOptInterface.jl/stable/) are
-Julia's general-purpose optimization stack—use them whenever you need nonlinear
-or conic models, solver callbacks, or dynamic column/row generation.
-ReactiveModel focuses on fixed-topology LP/MILP families solved repeatedly across
-`isbits` parameter points; see [modeling approaches](why/ergonomics.md) and
-[from JuMP to ReactiveModel](guide/from-jump.md).
+For a history of complete results, use `snapshot(solve(prob, point))`.
+Read about [result lifetimes](guide/solve-cycle.md) and
+[updating study arrays](guide/concepts.md) before writing a simulation loop.
 
 ## How state is organized
 
@@ -98,46 +48,17 @@ ReactiveModel focuses on fixed-topology LP/MILP families solved repeatedly acros
 <div class="rm-diagram" tabindex="0" role="group" aria-label="Definition, inputs and owned numerical state">
 ```
 
-![ConstData shares the definition and read-only study payload. A changing isbits point feeds a private workspace and persistent backend. Study mutation requires rebuilding every sharing problem; changed families or keys require a new definition.](assets/mechanism-model-state.svg)
+![ConstData shares the definition and read-only study payload. A changing isbits point feeds a private workspace and persistent backend. Notify every sharing problem of study edits with rebuild! or invalidate!; changed families or keys require a new definition.](assets/mechanism-model-state.svg)
 
 ```@raw html
 </div>
 ```
 
-## Benchmarks: Hydro-Thermal SDP (3,360 LPs)
+## Performance and deployment
 
-Measured on a self-contained **3-reservoir, 4-thermal-unit SDP** over 12 weeks
-(backward Bellman recursion + 64 Monte-Carlo trajectories = **3,360 LPs**,
-`340×126`; Apple M1 Max, Julia `1.13.2`, `ReactiveModel` in `trim_safe`):
-
-![Act 1: HiGHS stages on Hydro-Thermal SDP](assets/bench-highs-stages.svg)
-
-With an incremental MOI solver (`HiGHS.jl`), hand-tuned flat `direct_model`
-JuMP approaches ReactiveModel's speed (`1.72 s` vs `1.59 s` in 1T), whereas
-ReactiveModel keeps a single compact `@model`.
-
-![Act 2: Unlocking Clp warm-start on Hydro-Thermal SDP](assets/bench-clp-vs-highs.svg)
-
-`Clp_dual` warm-start solves the complete SDP **3.6× faster than HiGHS**
-(`0.44 s` in 1T, `90 ms` in 8T), while `Clp.jl` 1.4 (in maintenance mode)
-reloads the LP cold; switching to `backend=ClpBackend()` unlocks Clp without
-changing `@model`.
-
-![6-Reservoir Hydro-Thermal SDDP](assets/bench-sddp.svg)
-
-With a pre-allocated or doubling cut pool (`64 → 512`), `ReactiveModel` scales
-to a 6-reservoir, 5,632-cut SDDP (`29,696` LPs in `6.72 s` 1T / `1.95 s` 8T on
-`ClpBackend`); see [SDDP with a cut pool](tutorials/sddp-cut-pool.md) and
-[benchmarks & comparison](benchmarks.md).
-
-Two `Preferences.jl` execution modes cover development and deployment:
-- **`"dev"` (default)**: fast interactive compilation (`~2.0 s` cold build +
-  solve on a 25-family `@model`, `~50 ms` `Revise` edits).
-- **`"trim_safe"`**: zero-allocation hot loop and standalone AOT executables
-  via `juliac --trim=safe`.
-
-See [benchmarks & comparison](benchmarks.md) for the staged side-by-side code
-comparison and reproduction command.
+Compare [the same workload across execution modes and solvers](benchmarks.md).
+Use [safe mode](tutorials/business-functions.md) to check update conditions,
+and [the trimming guide](guide/trimming.md) for standalone binaries.
 
 ## Where to go next
 

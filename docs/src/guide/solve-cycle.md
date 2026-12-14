@@ -14,9 +14,9 @@ An unchanged numerical model can still reuse its solved outcome. See the
 
 1. Check that the point has the concrete `isbits` type expected by the problem.
 2. On the first solve, assemble numerical components and initialize the backend.
-3. At an identical point (`isequal`), reuse the previous outcome. A previous
+3. At an identical point (`isequal`), reuse the previous outcome unless explicitly invalidated. A previous
    nonoptimal outcome raises `SolveError` again.
-4. At a distinct point, evaluate dependency conditions, then the affected formulas.
+4. At a distinct point or after invalidation, evaluate conditions and all affected formulas.
    Compare numerical values using `isequal` and send changes to the backend.
 5. Optimize if required. If the numerical problem is unchanged, reuse its outcome.
 
@@ -62,11 +62,12 @@ using ReactiveModel
     @constraint floor x >= point.rhs
     @objective Min x
 end
-problem = LinearProblem(ConstData(LifetimeExample(nothing)), (rhs=2.0,))
+problem = LinearProblem(LifetimeExample, nothing, (rhs=2.0,))
 solution = solve(problem, (rhs=2.0,))
 saved_value = objective_value(solution)
 saved_x = primal(solution, :x)
 saved_variables = solution.variables
+saved = snapshot(solution)
 
 objective_value(problem, (rhs=4.0,))
 @assert isapprox(saved_value, 2.0)
@@ -76,8 +77,18 @@ objective_value(problem, (rhs=4.0,))
 (saved_value, objective_value(solution))
 ```
 
-For an indexed family, create a vector such as
-`[primal(solution, :production, g) for g in keys]` to retain values.
+| What to retain | Expression |
+| --- | --- |
+| Objective history | `[objective_value(problem, p) for p in points]` |
+| One indexed family | `copy(primal_values(solution, :production))` |
+| Complete results | `[snapshot(solve(problem, p)) for p in points]` |
+
+[`snapshot`](@ref) allocates independent numerical arrays for all families.
+The captured objective, status, primals, duals and activities survive later
+solves, failures, rebuilds and closure of the problem. Keep key metadata read-only.
+A comprehension collecting just `solve(problem, p)` stores repeated references
+to the same live object.
+
 Scalar `primal`, `dual` and `activity` queries do not materialize result
 collections. Accessing `solution.variables` or `solution.constraints` builds
 snapshot collections on demand. Their caches are cleared on subsequent updates.
@@ -120,6 +131,9 @@ recovered = solve(problem, (rhs=3.0,))
 
 ```@example result_lifetime
 @assert recovered === solution
+@assert objective_value(saved) ≈ 2.0
+@assert primal(saved, :x) ≈ 2.0
+@assert activity(saved, :floor) ≈ 2.0
 @assert isapprox(saved_value, 2.0)
 @assert isapprox(saved_variables.x[0], 2.0)
 ```

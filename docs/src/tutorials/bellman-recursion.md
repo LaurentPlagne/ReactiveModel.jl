@@ -166,8 +166,8 @@ oversubscribing internal solver threads when sizing worker pools; see the
 [parallel benchmark protocol](../parallel-results.md) for throughput measurement
 settings.
 
-If cut coefficients change, stop concurrent work and rebuild every affected
-problem. Adding cuts changes family keys and requires new definitions. See
+If cut coefficients change, stop concurrent work and rebuild or invalidate
+the affected rows on every sharing problem. Adding new row keys requires a new definition. See
 [data and dependencies](../guide/concepts.md) and the
 [performance guide](../why/performance.md).
 

@@ -11,13 +11,13 @@ ReactiveModel provides two execution modes controlled at compile time via
 - **`"dev"` (default)**: uses homogeneous family vectors and direct Julia
   dispatch so interactive sessions, `Revise`, stacktraces and debuggers stay
   fast and lightweight while validating the exact same mathematical, key-type
-  and `isbits` contracts. Because per-key dispatch is not specialized, large
-  simulations with thousands of repeated updates typically run **~2× slower in
-  steady state**, so `"dev"` should not be left enabled in production.
+  and `isbits` contracts. Measure your own loop to decide whether per-family
+  specialization is worth the extra compilation time.
 - **`"trim_safe"`**: retains concrete model families, callbacks and bounded
   update plans inside a static `@cfunction` execution boundary so every callback
-  method remains statically reachable for `juliac --trim=safe` and warm loops
-  run with zero Julia allocations.
+  method remains statically reachable for `juliac --trim=safe`. Warm bound and
+  RHS updates can avoid Julia allocations. Callbacks, buffer growth and
+  materializing snapshots may allocate.
 
 In `"trim_safe"` mode, family types do not propagate into `LinearProblem`
 through its study definition or updater parameters. The generated adapter keeps
@@ -29,8 +29,8 @@ Specialization is per family and callback. Adding many different families can
 increase compilation cost; adding keys to the same family changes its runtime
 dimensions rather than creating a type per variable.
 
-The supported contract remains unchanged: study data stays read-only between
-rebuilds, and successive parameter points are `isbits` values of the same type.
+Both modes use the same [study-data contract](concepts.md#Updating-study-data)
+and require successive `isbits` parameter points of the same type.
 
 ## Switching modes in practice
 
@@ -67,11 +67,10 @@ Switching between `"dev"` and `"trim_safe"` requires **zero changes** to any
 
 3. **Spot-checking in a `"dev"` REPL without restarting**:
    - Inside an interactive `"dev"` session, you can immediately profile the
-     specialized, zero-allocation path of a single model via:
+     specialized path of a single model via:
 
      ```julia
-     def = MyModel(data; mode=:trim_safe)
-     prob = LinearProblem(ConstData(def, data), init_point)
+     prob = LinearProblem(MyModel, data, init_point; mode=:trim_safe)
      ```
 
      This is convenient for quick REPL benchmarking, whereas `juliac
@@ -173,7 +172,7 @@ families can require a different compiled construction path.
 
 Scalar `primal`, `dual`, and `activity` queries read current numerical buffers
 without materializing collections, and [`primal_values`](@ref) /
-[`variable_bounds_values`](@ref) expose zero-allocation contiguous views.
+[`ReactiveModel.variable_bounds_values`](@ref) expose zero-allocation contiguous views.
 Accessing `solution.variables` or `solution.constraints` builds a typed
 snapshot collection on demand. The `Solution` object itself remains a live
 view, reused by later solves.
@@ -217,8 +216,7 @@ using ReactiveModel
 end
 
 data = (n=2, limit=10.0)
-problem = LinearProblem(ConstData(CompilationDomainExample(data), data),
-                        (minimum=1.5,); backend=HiGHSBackend())
+problem = LinearProblem(CompilationDomainExample, data, (minimum=1.5,); backend=HiGHSBackend())
 solution = solve(problem, (minimum=1.5,))
 @assert isapprox(objective_value(solution), 5.0)
 @assert isapprox(primal(solution, :units, 1), 2.0)

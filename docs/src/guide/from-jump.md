@@ -41,7 +41,7 @@ structures, arrays and loop variables. Partition those inputs into two roles:
 1. **Study data (`data` inside [`ConstData`](@ref))**: arrays, matrices,
    dictionaries, network graphs and configuration structs. Held by reference and
    treated as read-only during a solve loop. If study arrays are mutated between
-   phases, call `rebuild!(problem)` before solving again.
+   phases, [rebuild or invalidate every affected component](concepts.md#Updating-study-data).
 2. **Parameter point (`point` inside [`Parameters`](@ref))**: a small `isbits`
    `NamedTuple` or immutable `struct` (such as `(t=1, scenario=3, initial_stock=45.0)`)
    holding what varies from solve to solve. Every solve on a given `LinearProblem`
@@ -51,7 +51,7 @@ structures, arrays and loop variables. Partition those inputs into two roles:
 
 | JuMP pattern | ReactiveModel equivalent | Migration notes |
 | :--- | :--- | :--- |
-| `model = Model(HiGHS.Optimizer)` | `@model Name(data, point) begin ... end` then `LinearProblem(ConstData(Name(data), data), init_point; backend=HiGHSBackend(), safe_mode=true)` | Start with `safe_mode=true` during migration to verify every update condition automatically |
+| `model = Model(HiGHS.Optimizer)` | `@model Name(data, point) begin ... end` then `LinearProblem(Name, data, init_point; backend=HiGHSBackend(), safe_mode=true)` | Start with `safe_mode=true` during migration to verify every update condition automatically |
 | `@variable(model, l <= x[i in I] <= u)` | `@variable x[i in data.I] in [l, u]` | Bounds `l`, `u` may depend on `data`, `point` and `i`, never on decision variables; `I` may depend only on `data` |
 | `@variable(model, x >= 0, Int)` / `Bin` | `@variable x >= 0.0 domain=:integer` / `domain=:binary` | Domains are fixed at definition time (`HiGHSBackend` supports integer and binary) |
 | `fix(x[i], v; force=true)` | `@variable x[i in data.I] in [v, v]` | Express fixed values as equal lower and upper bounds depending on `point` |
@@ -128,6 +128,7 @@ data = (
 state = build_jump_dispatch(data)
 
 p2   = (t=2, availability=0.75, fuel_index=1.2)
+cost1 = solve_jump_point!(state, data, (t=1, availability=1.0, fuel_index=1.0))
 cost = solve_jump_point!(state, data, p2)
 ```
 
@@ -159,11 +160,11 @@ data = (
     capacity=[80.0, 60.0], cost=[40.0, 70.0],
     demand=[100.0, 125.0], max_shed=50.0, penalty=500.0,
 )
-study   = ConstData(DispatchWithReserve(data), data)
 p1      = (t=1, availability=1.0, fuel_index=1.0)
-problem = LinearProblem(study, p1; backend=HiGHSBackend(), safe_mode=true)
+problem = LinearProblem(DispatchWithReserve, data, p1; safe_mode=true)
 
 p2   = (t=2, availability=0.75, fuel_index=1.2)
+cost1 = objective_value(problem, p1)
 sol  = solve(problem, p2)
 cost = objective_value(sol)
 ```
@@ -198,8 +199,7 @@ data = (
 )
 
 initial_point = (t = 1, availability = 1.0, fuel_index = 1.0)
-study   = ConstData(DispatchWithReserve(data), data)
-problem = LinearProblem(study, initial_point; backend = HiGHSBackend(), safe_mode = true)
+problem = LinearProblem(DispatchWithReserve, data, initial_point; safe_mode=true)
 
 # Point 1: 80 MW on unit 1 + 20 MW on unit 2 -> 40*80 + 70*20 = 4600
 sol1 = solve(problem, initial_point)
@@ -244,6 +244,5 @@ step2 = (
    `similar(problem; safe_mode=false)`).
 4. **Enable `"trim_safe"` only when needed**: once the formulation is validated,
    set `execution_mode = "trim_safe"` in `LocalPreferences.toml` (or pass
-   `mode=:trim_safe`) if your application requires zero-allocation warm inner
-   loops or AOT compilation with `juliac --trim=safe`. See
+   `mode=:trim_safe`) to measure warmed allocations or enable AOT compilation with `juliac --trim=safe`. See
    [compiling applications with trimming](trimming.md).

@@ -9,7 +9,7 @@ caching and numerical updates.
 | Object | Role | What may change |
 | :--- | :--- | :--- |
 | `ProblemDefinition` | Variable/constraint families, keys, domains, relations and objective | Create a new definition when families or keys change |
-| `ConstData` | Definition and study payload, held by reference | Payload contents may change between rebuilds |
+| `ConstData` | Definition and study payload, held by reference | Notify each problem of numerical edits |
 | Parameter point | Selectors and numerical state for one solve | Values may change; the concrete `isbits` type stays fixed |
 | `LinearProblem` | Mutable numerical workspace and backend | Updated by `solve`, `objective_value` and `rebuild!` |
 
@@ -17,7 +17,7 @@ caching and numerical updates.
 <div class="rm-diagram" tabindex="0" role="group" aria-label="Definition, inputs and owned numerical state">
 ```
 
-![The fixed definition and study payload are held by reference in ConstData. The changing point feeds one LinearProblem's private numerical workspace and persistent backend. Mutated study data requires rebuilding every sharing problem; changed families or keys require a new definition.](../assets/mechanism-model-state.svg)
+![The fixed definition and study payload are held by reference in ConstData. The changing point feeds one LinearProblem's private numerical workspace and persistent backend. Mutated study data requires rebuilding or invalidating affected entries on every sharing problem; changed families or keys require a new definition.](../assets/mechanism-model-state.svg)
 
 ```@raw html
 </div>
@@ -32,11 +32,23 @@ ReactiveModel stores the preceding point by value. It does not copy study arrays
 or monitor their mutations. For one problem, all points must have the same
 concrete type, including field names and field types.
 
-## Rebuild after study-data mutation
+## Updating study data
 
-Keep the payload contents constant between rebuilds. After a mutation, call
-[`rebuild!`](@ref) before the next solve, even if the parameter point changes.
-Otherwise, cached components may still describe the old data.
+During a solve, keep the data and all shared arrays read-only. Between solves,
+choose the narrowest operation that covers **every** dependency. The model
+does not observe array mutations. A different point alone can leave stale values.
+
+| What changed? | What to do before reading results |
+| --- | --- |
+| Only the point | `solve(problem, point)` with the same concrete point type |
+| A known family, objective or key | `invalidate!(problem, :balance)`, `invalidate!(problem, :objective)` or `invalidate!(problem, :production, 1)` and solve |
+| Several keys in a family | `invalidate_keys!(problem, :flow, [(1, 2), (2, 3)])` and solve |
+| Unknown numerical dependencies | `rebuild!(problem)` and solve |
+| Family names, key values, key order, dimensions, domains or senses | Construct a new definition and problem |
+
+For instance, a change to the first generator's capacity affects only one
+variable bound. Each problem sharing the array needs its own notification.
+The following example compares targeted invalidation with a full rebuild.
 
 ```@example study_contract
 using ReactiveModel
@@ -48,14 +60,17 @@ using ReactiveModel
 end
 
 data = (capacity=[10.0, 10.0], demand=[5.0, 9.0])
-problem = LinearProblem(ConstData(StudyContractDispatch(data), data), (t=1,))
+problem = LinearProblem(StudyContractDispatch, data, (t=1,))
 initial_cost = objective_value(problem, (t=1,))
 @assert isapprox(initial_cost, 50.0)
 
+other = similar(problem)
 data.capacity[1] = 2.0
-rebuild!(problem)
+invalidate!(problem, :production, 1)
+rebuild!(other)
 new_cost = objective_value(problem, (t=1,))
-@assert isapprox(new_cost, 80.0)
+@assert new_cost ≈ 80.0
+@assert new_cost ≈ objective_value(other, (t=1,))
 (initial_cost, new_cost)
 ```
 
@@ -63,10 +78,22 @@ Rebuilding keeps the definition and family keys, invalidates earlier results,
 and reconstructs numerical data. Buffers may be reallocated. Before a first
 solve, numerical construction can remain pending until a point is supplied.
 
-If several problems share the payload, stop their solves and result queries,
-mutate the data, then rebuild every problem before resuming. A generation field
-in the point does not replace this requirement. To change family sizes, keys,
-ranges, filters or domains, create a new definition and problem.
+Stop all solves and result queries before modifying shared data. Invalidate
+every affected component on every sharing problem, including the objective
+when it reads the same array. [`invalidate!`](@ref) without a target forces
+reevaluation of all formulas against the existing solver. Use [`rebuild!`](@ref)
+if your adapter cannot apply the changes incrementally.
+
+In a controlled loop, a version field can drive reevaluation **only when**
+every changed component has a condition covering it. The [cut pool example](../tutorials/sddp-cut-pool.md)
+updates one family with `update_when :ncuts`. Replacing an existing cut without
+changing that count requires an explicit invalidation. An audit with
+`safe_mode=true` checks only transitions actually visited.
+
+The short constructor `LinearProblem(Dispatch, data, p1)` creates a definition
+and associates it with the study arrays. For several problems sharing a
+definition, prepare `study = ConstData(Dispatch, data)` once and use
+`LinearProblem(study, p1)` or `similar(problem)`.
 
 ## Execution and safety modes
 
@@ -78,7 +105,7 @@ ReactiveModel separates **compile-time execution specialization**
 | :--- | :--- | :--- | :--- |
 | **Model development & audit** | `"dev"` *(default)* | `true` | Fast compilation and `Revise` updates; reevaluates all formulas on every solve to catch missed `update_when` dependencies |
 | **Standard runs & tests** | `"dev"` *(default)* | `false` *(default)* | Fast compilation; skips unchanged components using the point snapshot and `update_when` predicates |
-| **Hot loops & `juliac` AOT** | `"trim_safe"` | `false` | Concrete per-family specialization and static `@cfunction` boundary; zero Julia allocations on warm scalar/RHS/bound updates |
+| **Hot loops & `juliac` AOT** | `"trim_safe"` | `false` | Concrete per-family specialization and static `@cfunction` boundary; common warmed scalar updates can avoid Julia allocations |
 
 Both `"dev"` and `"trim_safe"` enforce the exact same `isbits` parameter,
 concrete-key and study-data contracts.
@@ -127,7 +154,7 @@ using ReactiveModel
 end
 
 data = (demand=[3.0, 6.0], fixed_cost=[5.0, 7.0])
-problem = LinearProblem(ConstData(AffineConstantExample(data), data), (t=1,))
+problem = LinearProblem(AffineConstantExample, data, (t=1,))
 first_value = objective_value(problem, (t=1,))
 solution = solve(problem, (t=2,))
 @assert isapprox(first_value, 7.0)
@@ -176,7 +203,7 @@ using ReactiveModel
 end
 
 p = (limit=10.0, a=1.0, shift=1.0, rhs=3.0, cost=2.0, offset=7.0)
-problem = LinearProblem(ConstData(ExplicitReactivity(nothing)), p)
+problem = LinearProblem(ExplicitReactivity, nothing, p)
 @assert isapprox(objective_value(problem, p), 11.0)
 q = (limit=9.0, a=2.0, shift=0.5, rhs=7.0, cost=4.0, offset=9.0)
 solution = solve(problem, q)

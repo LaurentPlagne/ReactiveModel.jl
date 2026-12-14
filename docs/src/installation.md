@@ -1,8 +1,7 @@
 # Installation and reproduction
 
-ReactiveModel requires **Julia 1.12 or later**. Package checks and documentation
-builds are continuously verified on Julia 1.12 and Julia 1.13 across Linux,
-macOS and Windows.
+ReactiveModel requires **Julia 1.12 or later**. CI runs package tests on Julia 1.12 and the current stable Julia
+release across Linux, macOS and Windows. It builds the manual on Linux.
 
 ## Install in a Julia project
 
@@ -26,6 +25,25 @@ using Pkg
 Pkg.develop(path="/absolute/path/to/ReactiveModel.jl")
 Pkg.instantiate()
 ```
+
+## Upgrading an existing client
+
+The default import now focuses on modeling and solving. Callback types, backend
+operations and index helpers remain public under qualified names. To keep older
+unqualified calls working, add one import in each affected module.
+
+```@example migration
+using ReactiveModel
+using ReactiveModel.Legacy
+@assert variable_column === ReactiveModel.variable_column
+@assert AbstractBackend === ReactiveModel.AbstractBackend
+nothing # hide
+```
+
+For new code, prefer explicit imports such as `using ReactiveModel: variable_column`
+or `import ReactiveModel as RM` followed by `RM.variable_column`. See the
+[API reference](api.md). Rename variables and constraints that share a name
+or use the reserved name `objective`. Recreate problems when key order changes.
 
 ## Run the examples from a checkout
 

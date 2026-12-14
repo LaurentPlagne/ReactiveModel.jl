@@ -69,7 +69,7 @@ not individual solve latency.
 Allocation probes separate the warmed point-loop kernel from the complete team
 traversal; Julia heap counts exclude native solver memory. The harness runs RM
 with `safe_mode=false`. Note that `ReactiveModel` defaults to
-`execution_mode = "dev"`: to measure the specialized zero-allocation RM path,
+`execution_mode = "dev"`: to measure the specialized RM path,
 set `execution_mode = "trim_safe"` in `benchmarks/LocalPreferences.toml` and
 record which mode was used.
 

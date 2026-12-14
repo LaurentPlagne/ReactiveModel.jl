@@ -93,7 +93,7 @@ nothing # hide
 
 ## Exporting models and releasing native memory
 
-- [`backend_write_to_file(problem, "diag.mps")`](@ref) (also supporting `.lp`
+- [`ReactiveModel.backend_write_to_file(problem, "diag.mps")`](@ref ReactiveModel.backend_write_to_file) (also supporting `.lp`
   on HiGHS) automatically assembles `problem` at its current point if it has not
   been solved yet; calling `backend_write_to_file(backend, ...)` directly on an
   uninitialized raw backend throws `ArgumentError`.
@@ -140,7 +140,7 @@ alters matrix sparsity before duplicate aggregation:
 
 ## Implementing a custom backend
 
-The backend protocol is experimental. Subtype [`AbstractBackend`](@ref) and
+The backend protocol is experimental. Subtype [`ReactiveModel.AbstractBackend`](@ref) and
 implement initialization, solve, status/result queries, and the incremental
 setters your solver supports (raising `ArgumentError` explicitly for unsupported
 operations). Reference implementations live in `src/Backends/HiGHSBackend.jl`

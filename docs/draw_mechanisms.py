@@ -40,7 +40,7 @@ def draw_model_state():
         box(55, 80, 370, 120, "ProblemDefinition",
             ("Fixed families and keys", "Relations and objective")),
         box(450, 80, 395, 120, "Study payload",
-            ("Arrays, dicts, structs", "Read-only between rebuilds"), "#ecfdf5"),
+            ("Arrays, dicts, structs", "Read-only during solves"), "#ecfdf5"),
         '<rect x="315" y="275" width="570" height="205" rx="12" fill="#f8fafc" stroke="#94a3b8"/>',
         text(650, 308, "LinearProblem", "head"),
         edge("M470 220V330"),
@@ -54,7 +54,7 @@ def draw_model_state():
         box(655, 330, 210, 135, "Backend",
             ("Persistent", "solver model"), "#ecfdf5"),
         box(30, 485, 400, 110, "Study payload changes",
-            ("rebuild! before solving", "every sharing problem"), "#fffbeb"),
+            ("Rebuild or invalidate", "each sharing problem"), "#fffbeb"),
         box(455, 485, 415, 110, "Families or keys change",
             ("New definition + problem",), "#fffbeb"),
     ]
@@ -62,11 +62,11 @@ def draw_model_state():
         "mechanism-model-state.svg",
         "Definition, study data and numerical state",
         "ConstData holds a fixed mathematical definition and study payload by "
-        "reference. Keep the payload read-only between rebuilds. A changing "
+        "reference. Keep the payload read-only during solves. A changing "
         "parameter point is an isbits value with one fixed concrete type. The "
         "definition, payload and point feed a private numerical workspace and "
         "persistent solver backend owned by one LinearProblem. After changing "
-        "study data, rebuild every sharing problem before solving. Changed "
+        "study data, rebuild or invalidate each sharing problem. Changed "
         "families or keys require a new definition and problem.",
         "\n".join(body),
         h=600,

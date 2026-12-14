@@ -45,3 +45,24 @@ Benchmark dependencies belong to this environment, whose relative source is
 ReactiveModel (`..`). Optional ClpJL and TinyHiGHS are not required. Keep the
 manifest used for a run; resolving another environment can change the experiment.
 A populated depot does not establish empty-depot installation.
+
+## Dispatch and hydro-thermal workloads
+
+For a single-thread comparison of the two ReactiveModel modes with the three
+persistent JuMP update policies, use the default `dev` project preference and
+run from the repository root.
+
+```sh
+julia --startup-file=no --project=benchmarks -t 1 benchmarks/sdp_benchmark.jl sdp-modes.toml 5 --modes
+```
+
+All variants use HiGHS and solve the same 3,360 LPs per pass. The script first
+checks dimensions, dual signs, numerical parity and safe updates. Each runner
+completes a warm-up pass before the rotating timed passes. The TOML report
+includes per-trial wall time, Julia bytes, GC time and numerical checks.
+Compare the medians on the same machine. The two modes are selected per model
+in one Julia session. No project preference is written.
+
+Without `--modes` the original eight-variant campaign compares one and eight
+workers. See [benchmarks and reproduction](../docs/src/benchmarks.md) for
+the full SDP and SDDP commands.

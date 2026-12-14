@@ -36,13 +36,12 @@ using ReactiveModel
 end
 
 data = (capacity=[80.0, 60.0], cost=[40.0, 70.0], demand=[100.0, 110.0])
-problem = LinearProblem(ConstData(Dispatch(data), data), (t=1,);
-                        backend=HiGHSBackend(), safe_mode=true)
+problem = LinearProblem(Dispatch, data, (t=1,); safe_mode=true)
 nothing # hide
 ```
 
-`Dispatch(data)` creates the mathematical definition. `ConstData` associates it
-with the study arrays. `LinearProblem` owns the numerical workspace and solver.
+Pass the model name, study data and an initial point to `LinearProblem`.
+It owns the numerical workspace and solver. The study arrays are held by reference.
 The point `(t=1,)` selects the first demand. The numerical model is assembled
 on the first solve.
 
@@ -57,12 +56,17 @@ collects observations after the first numerical construction.
 ```@example dispatch
 solution = solve(problem, (t=1,))
 first_cost = objective_value(solution)
-first_production = [primal(solution, :production, g) for g in 1:2]
+first_production = copy(primal_values(solution, :production))
+saved = snapshot(solution)
 @assert is_optimal(solution)
 @assert isapprox(first_cost, 4600.0)
 @assert first_production ≈ [80.0, 20.0]
 (first_cost, first_production)
 ```
+
+The returned `solution` is a live view. A later solve updates the same object.
+Here `saved` retains all results and `first_production` retains just one vector.
+Choose one of these approaches according to what your application needs.
 
 The less expensive generator supplies 80 MW. The second supplies the remaining
 20 MW. The cost is ``40\times80+70\times20=4600``.
@@ -85,6 +89,8 @@ Both solution variables refer to the same reusable live object:
 
 ```@example dispatch
 @assert solution === second_solution
+@assert objective_value(saved) ≈ 4600
+@assert primal(saved, :production, 2) ≈ 20
 @assert isapprox(objective_value(solution), 5300.0)
 @assert first_production ≈ [80.0, 20.0]
 (first_cost, objective_value(solution))
@@ -117,8 +123,7 @@ be distinguished when measuring performance.
 
 ## Continue
 
-Keep `data` unchanged between rebuilds. After changing an array, call `rebuild!`
-before the next solve, even at a new point. See [data and dependencies](../guide/concepts.md).
+After changing an array, rebuild or invalidate the affected entries before the next solve. See [data and dependencies](../guide/concepts.md).
 For result invalidation and errors, see [results and the solve cycle](../guide/solve-cycle.md).
 For functions of study data and a complete point, a branching driver and safe-mode
 reports, continue with [business functions](business-functions.md).

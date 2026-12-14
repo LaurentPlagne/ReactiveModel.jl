@@ -12,7 +12,7 @@ This page explains the implementation choices and their costs; the
 | :--- | :--- | :--- |
 | Mode | Compile-time `Preferences.jl` selection (`:dev` vs `:trim_safe`) | `src/core/mode.jl` |
 | Definition | Families, keys, domains and numerical formulas | `src/core/definitions.jl` |
-| DSL | Validate syntax, normalize affine expressions, emit typed callbacks | `src/DSL/ast_utils.jl`, `src/DSL/codegen.jl` |
+| DSL | Validate syntax, normalize affine expressions, emit typed callbacks | `src/DSL/parser.jl`, `dependencies.jl`, `ast_utils.jl`, `codegen.jl` |
 | Execution | Homogeneous `:dev` engine, static `@cfunction` `:trim_safe` boundary, shared numeric kernels | `src/core/dev_mode.jl`, `src/core/execution.jl`, `src/core/callbacks.jl`, `src/core/updates.jl` |
 | Workspace | Generations, initial assembly and independent clones | `src/core/problem.jl`, `src/core/assembly.jl` |
 | Results | Live views, scalar queries, solve/recovery policy | `src/core/results.jl`, `src/core/solve.jl` |
@@ -20,12 +20,12 @@ This page explains the implementation choices and their costs; the
 | Safe checks | Missed changes and unchanged reevaluation counters | `src/UpdateSafety.jl` |
 
 `src/ReactiveModel.jl` declares the module/API and includes these layers in type
-dependency order. Files share one module. Optional solvers remain extensions
+dependency order. The core files share one module. The optional `Legacy` namespace re-exports advanced bindings. Optional solvers remain extensions
 under `ext/`; file separation does not add runtime dispatch.
 
 ## What enters a type
 
-ReactiveModel shares 100% of its numerical assembly, sparse diffing, workspace
+ReactiveModel shares per-family assembly and update kernels, sparse diffing, workspace
 buffers, `safe_mode` checks and backend calls across two compile-time execution
 modes (`Preferences.jl` key `execution_mode`):
 
@@ -41,7 +41,7 @@ modes (`Preferences.jl` key `execution_mode`):
   view. `LinearProblem` keeps those callback and schema types out of its own type
   parameters behind a fixed `_ExecutionHandle` whose adapter is generated with a
   concrete `@cfunction` signature. Callback methods remain statically reachable
-  for `juliac --trim=safe` while warm updates run without Julia heap allocations.
+  for `juliac --trim=safe` and common warm updates can avoid Julia heap allocations.
 
 In `:trim_safe` mode, different formulas share a `LinearProblem` type when
 study-data, parameter, backend and distinct result key types match. Result
@@ -49,6 +49,11 @@ families are grouped by key type; their names and counts are runtime metadata.
 Adding another family with an existing key type does not enlarge the public
 problem, workspace or solution type. In `:dev` mode, workspace and solution
 types depend only on the parameter and backend types.
+
+A replacement definition is checked before either engine accepts it. Both
+check ordered keys, names, domains, relation senses and callback types to
+preserve the workspace's column and row mappings. Supplying only replacement
+data keeps the existing definition and key order.
 
 The handle owns a GC root for its payload and a reusable argument slot. Calls
 preserve the handle, and the slot is cleared on success and exceptions. Each
@@ -146,7 +151,8 @@ paths in the tested safe-trimmed application.
 `_AssemblyBuffers` holds references to existing arrays, not another model copy.
 Sparse row and objective comparisons share a kernel. Removed nonzero entries
 produce explicit zero setters. Retained row packets own their delta arrays so
-the next row cannot overwrite them through shared scratch.
+the next row cannot overwrite them through shared scratch. Each row reuses
+its own vectors, which may grow if more coefficients change.
 
 A retained result collection owns its numerical snapshot. A retained family
 view keeps only that family's block alive. Names, typed keys and global offsets
@@ -191,12 +197,12 @@ observed reevaluation cost, not proof of global invariance. Conditions are not
 rewritten automatically.
 
 Safe mode does not validate business mathematics. A custom constraint must
-explicitly supply its RHS, including an intended zero. Study data stays
-read-only between rebuilds; helpers must be deterministic from explicit inputs.
+explicitly supply its RHS, including an intended zero. Follow the [update rules](concepts.md#Updating-study-data) for study edits.
+Business helpers must be deterministic from explicit inputs.
 
 ## Backend interfaces and cloning
 
-The six adapters share mathematical assembly: bounds/cost arrays and a Julia
+The six adapters share mathematical assembly with bounds, cost arrays and a Julia
 CSC matrix. Pure Julia adapters use its one-based indices; native adapters
 convert them to zero-based buffers. Each adapter keeps its own coefficient
 import policy, solve, options and recovery behavior. Sharing assembly does not
@@ -229,7 +235,7 @@ on the first result or structural query. Models with the same result layout,
 backend, parameter and key types can share `Solution` and `Workspace` types even
 when their formulas differ. The typed definition and update plan remain in the
 execution payload, outside client problem and result type parameters.
-Applications copy the values they want to keep. See
+Applications can copy selected values or call `snapshot(solution)` for a complete retained result. See
 [the solve cycle](solve-cycle.md).
 
 For representation changes, compare incremental values with fresh models,

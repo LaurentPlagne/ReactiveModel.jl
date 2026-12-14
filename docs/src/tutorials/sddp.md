@@ -92,11 +92,9 @@ Markdown.parse("```julia\n@model HydroStage" * model * "\n```")
 The cut pool is allocated in advance with one row per allowed training iteration.
 Unused rows initially impose `theta >= 0`, which is a valid lower bound here.
 The number of rows stays fixed. Evaluating a new state/noise point changes the
-balance RHS. Training changes cut slopes and intercepts in study data, so it
-requires `rebuild!` before the affected problem is solved again.
-
-This rebuild is a real part of training cost. Preallocation preserves keys but
-does not make cut changes free or avoid the rebuild contract.
+balance RHS. This example calls `rebuild!` after changing the cut slopes and
+intercepts. The rebuild contributes to training cost. The [cut pool tutorial](sddp-cut-pool.md)
+shows how to cover these changes with a condition on the cut count.
 
 ## Build a cut from duals
 

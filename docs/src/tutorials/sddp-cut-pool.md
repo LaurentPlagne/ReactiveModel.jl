@@ -36,6 +36,11 @@ Two details make this pattern fast and exact:
   `point.ncuts`, `ReactiveModel` diffs the `benders` family and pushes **only**
   the newly added rows to the C solver without touching unchanged constraints.
 
+The count works here because every batch appends cuts, changes the count
+and affects only `benders`. For an edit to slot `k` at fixed count, call
+`invalidate!(probs[t], :benders, k)` on each affected workspace before solving.
+See [updating study data](../guide/concepts.md#Updating-study-data).
+
 ## 2. Complete runnable example (2-reservoir cascade)
 
 The self-contained example below trains a 2-reservoir, 4-stage hydro-thermal
@@ -114,7 +119,7 @@ end
 stages = build_stages()
 v_init = (30.0, 40.0)
 p0 = PointT((1, 0, v_init))
-probs = [LinearProblem(ConstData(CascadeStage(sd), sd), p0;
+probs = [LinearProblem(CascadeStage, sd, p0;
                        backend=ClpBackend(), safe_mode=true) for sd in stages]
 
 z_lb = Float64[]
@@ -187,7 +192,7 @@ purely **runtime data** (`Vector{Int}`), not a compile-time type parameter:
 - Start with a modest pool (`cap = 64`).
 - Whenever `ncuts` reaches `data.cap`, allocate a new `StageData` with
   `new_cap = 2 * data.cap`, copy the valid cuts, and build a fresh
-  `LinearProblem(ConstData(CascadeStage(sd), sd), ...)` (or `similar` for
+  `LinearProblem(CascadeStage, sd, ...)` (or `similar` for
   worker threads).
 - Because `CascadeStage` keeps the exact same Julia types, doubling capacity
   triggers **zero Julia recompilation**—only a fast `O(log K_max)` solver
