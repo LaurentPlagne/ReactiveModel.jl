@@ -70,8 +70,8 @@ The complete current row remains in `previous` for queries and future diffs.
     _coefficient_changes!(indices, values, previous, current)
     changed=!isempty(indices)
     if changed
-        native.variable_indices=copy(indices)
-        native.variable_coefficients=copy(values)
+        copyto!(resize!(native.variable_indices, length(indices)), indices)
+        copyto!(resize!(native.variable_coefficients, length(values)), values)
         update_constraint_variable_coefficients!(backend, row, native)
     end
     empty!(previous)
@@ -120,31 +120,35 @@ end
     return d_idx, (d_idx <= n_dirty && dirty_keys[d_idx] == i)
 end
 
-@noinline function _run_variable_update!(u::VariableUpdater{P}) where {P}
+# Both engines use the same per-family numerical rules. Erase point types
+# once per dev sweep, while keeping the static path concrete and allocation-free.
+struct _UpdatePoints{P}
+    previous::P
+    current::P
+end
+_UpdatePoints(s::_UpdateState{P}) where {P} = _UpdatePoints{P}(s.previous[].value, s.current[].value)
+
+@noinline function _update_variables!(
+    u, points::_UpdatePoints,
+    safety::_UpdateSafety,
+    force::Bool,
+    dirty_all::Bool,
+    dirty_part::Bool,
+    dirty_keys::Vector{Int},
+)
     block = u.block
     backend_block = u.backend_blocks[u.block_index]
-    columns = u.columns
-    updates = u.updates
-
-    previous = updates.previous[]
-    current = updates.current[]
-    predicted = has_changed(block.variable, previous.value, current.value)
-    safe = updates.safety.enabled
-    force = updates.force_full[]
-    has_dirty = updates.has_dirty_blocks[]
-    dirty_all = has_dirty && updates.dirty_variables_all[u.block_index]
-    dirty_part = !dirty_all && has_dirty && updates.dirty_variables_partial[u.block_index]
-    (safe || force || dirty_all || dirty_part || predicted) || return nothing
-
+    predicted = has_changed(block.variable, points.previous, points.current)::Bool
+    safe = safety.enabled
+    (safe || force || dirty_all || dirty_part || predicted) || return false
     scratch = u.scratch
     empty!(scratch.columns)
     empty!(scratch.lowers)
     empty!(scratch.uppers)
 
     if !safe && !force && !dirty_all && !predicted
-        dirty_keys = updates.dirty_variable_keys[u.block_index]
         length(dirty_keys) > 1 && sort!(dirty_keys)
-        first_col = first(columns)
+        first_col = first(u.columns)
         prev_pos = 0
         numerical_change = false
         for pos in dirty_keys
@@ -152,7 +156,7 @@ end
             prev_pos = pos
             key = block.keys[pos]
             column = first_col + pos - 1
-            lower, upper = variable_bounds(block.variable, u.data, current.value, key)
+            lower, upper = variable_bounds(block.variable, u.data, points.current, key)
             numerical_change |= _stage_bounds!(
                 backend_block,
                 column,
@@ -165,19 +169,17 @@ end
                 scratch,
             )
         end
-        updates.changed[] |= numerical_change
         _commit_bounds!(u.backend, backend_block, scratch)
-        return nothing
+        return numerical_change
     end
 
-    dirty_keys = updates.dirty_variable_keys[u.block_index]
     n_dirty = _prepare_dirty_keys!(dirty_keys, dirty_part)
     d_idx = 1
     numerical_change = false
     uninvalidated_change = false
-    for (i, (key, column)) in enumerate(zip(block.keys, columns))
+    for (i, (key, column)) in enumerate(zip(block.keys, u.columns))
         d_idx, key_dirty = _advance_dirty_cursor(dirty_keys, d_idx, n_dirty, i)
-        lower, upper = variable_bounds(block.variable, u.data, current.value, key)
+        lower, upper = variable_bounds(block.variable, u.data, points.current, key)
         changed_i = _stage_bounds!(
             backend_block,
             column,
@@ -194,9 +196,8 @@ end
             uninvalidated_change |= changed_i
         end
     end
-    updates.changed[] |= numerical_change
     _record_dirty_update_check!(
-        updates.safety,
+        safety,
         block.name,
         :bounds,
         predicted,
@@ -207,6 +208,18 @@ end
         uninvalidated_change,
     )
     _commit_bounds!(u.backend, backend_block, scratch)
+    return numerical_change
+end
+
+@inline function _run_variable_update!(u::VariableUpdater)
+    s = u.updates
+    idx = u.block_index
+    dirty = s.has_dirty_blocks[]
+    all = dirty && s.dirty_variables_all[idx]
+    partial = !all && dirty && s.dirty_variables_partial[idx]
+    s.changed[] |= _update_variables!(
+        u, _UpdatePoints(s), s.safety, s.force_full[], all, partial, s.dirty_variable_keys[idx],
+    )
     return nothing
 end
 
@@ -243,23 +256,21 @@ struct ConstraintUpdater{P,K,C,D,B,S} <: AbstractBlockUpdater
     updates::_UpdateState{P}
 end
 
-@noinline function _run_constraint_update!(u::ConstraintUpdater{P}) where {P}
+@noinline function _update_constraints!(
+    u, points::_UpdatePoints,
+    safety::_UpdateSafety,
+    force::Bool,
+    dirty_all::Bool,
+    dirty_part::Bool,
+    dirty_keys::Vector{Int},
+)
     block = u.block
     backend_block = u.backend_blocks[u.block_index]
     first_row = u.first_row
-    updates = u.updates
-
-    previous = updates.previous[]
-    current = updates.current[]
-    lhs_changed = lhs_has_changed(block.constraint, previous.value, current.value)
-    rhs_changed = rhs_has_changed(block.constraint, previous.value, current.value)
-    safe = updates.safety.enabled
-    force = updates.force_full[]
-    has_dirty = updates.has_dirty_blocks[]
-    dirty_all = has_dirty && updates.dirty_constraints_all[u.block_index]
-    dirty_part = !dirty_all && has_dirty && updates.dirty_constraints_partial[u.block_index]
-    (safe || force || dirty_all || dirty_part || lhs_changed || rhs_changed) || return nothing
-
+    lhs_changed = lhs_has_changed(block.constraint, points.previous, points.current)::Bool
+    rhs_changed = rhs_has_changed(block.constraint, points.previous, points.current)::Bool
+    safe = safety.enabled
+    (safe || force || dirty_all || dirty_part || lhs_changed || rhs_changed) || return false
     numerical_lhs_change = false
     numerical_rhs_change = false
     emit = u.scratch.emitter
@@ -267,7 +278,6 @@ end
     empty!(changed_rows)
 
     if !safe && !force && !dirty_all && !lhs_changed && !rhs_changed
-        dirty_keys = updates.dirty_constraint_keys[u.block_index]
         length(dirty_keys) > 1 && sort!(dirty_keys)
         prev_pos = 0
         for pos in dirty_keys
@@ -276,7 +286,7 @@ end
             key = block.keys[pos]
             row = first_row + pos - 1
             empty!(emit.coefficients)
-            lhs_terms!(block.constraint, emit, u.data, current.value, key)
+            lhs_terms!(block.constraint, emit, u.data, points.current, key)
             numerical_lhs_change |= _apply_matrix_row!(
                 u.backend,
                 backend_block.constraints[pos],
@@ -285,7 +295,7 @@ end
                 emit.coefficients,
                 u.scratch,
             )
-            rhs = Float64(rhs_value(block.constraint, u.data, current.value, key))
+            rhs = Float64(rhs_value(block.constraint, u.data, points.current, key))
             if !isequal(rhs, u.row_rhs[row])
                 backend_constraint = backend_block.constraints[pos]
                 backend_constraint.rhs = rhs
@@ -294,12 +304,10 @@ end
                 numerical_rhs_change = true
             end
         end
-        updates.changed[] |= numerical_lhs_change || numerical_rhs_change
         _commit_rhs!(u.backend, backend_block, first_row, changed_rows)
-        return nothing
+        return numerical_lhs_change || numerical_rhs_change
     end
 
-    dirty_keys = updates.dirty_constraint_keys[u.block_index]
     n_dirty = _prepare_dirty_keys!(dirty_keys, dirty_part)
     d_idx = 1
     uninvalidated_lhs_change = false
@@ -309,7 +317,7 @@ end
         d_idx, key_dirty = _advance_dirty_cursor(dirty_keys, d_idx, n_dirty, i)
         if safe || force || dirty_all || lhs_changed || (dirty_part && key_dirty)
             empty!(emit.coefficients)
-            lhs_terms!(block.constraint, emit, u.data, current.value, key)
+            lhs_terms!(block.constraint, emit, u.data, points.current, key)
             changed_lhs_i = _apply_matrix_row!(
                 u.backend,
                 backend_block.constraints[i],
@@ -323,9 +331,8 @@ end
                 uninvalidated_lhs_change |= changed_lhs_i
             end
         end
-
         if safe || force || dirty_all || rhs_changed || (dirty_part && key_dirty)
-            rhs = Float64(rhs_value(block.constraint, u.data, current.value, key))
+            rhs = Float64(rhs_value(block.constraint, u.data, points.current, key))
             if !isequal(rhs, u.row_rhs[row])
                 backend_constraint = backend_block.constraints[i]
                 backend_constraint.rhs = rhs
@@ -338,9 +345,8 @@ end
             end
         end
     end
-    updates.changed[] |= numerical_lhs_change || numerical_rhs_change
     _record_dirty_update_check!(
-        updates.safety,
+        safety,
         block.name,
         :coefficients,
         lhs_changed,
@@ -351,7 +357,7 @@ end
         uninvalidated_lhs_change,
     )
     _record_dirty_update_check!(
-        updates.safety,
+        safety,
         block.name,
         :rhs,
         rhs_changed,
@@ -362,6 +368,18 @@ end
         uninvalidated_rhs_change,
     )
     _commit_rhs!(u.backend, backend_block, first_row, changed_rows)
+    return numerical_lhs_change || numerical_rhs_change
+end
+
+@inline function _run_constraint_update!(u::ConstraintUpdater)
+    s = u.updates
+    idx = u.block_index
+    dirty = s.has_dirty_blocks[]
+    all = dirty && s.dirty_constraints_all[idx]
+    partial = !all && dirty && s.dirty_constraints_partial[idx]
+    s.changed[] |= _update_constraints!(
+        u, _UpdatePoints(s), s.safety, s.force_full[], all, partial, s.dirty_constraint_keys[idx],
+    )
     return nothing
 end
 
@@ -394,24 +412,22 @@ struct ObjectiveUpdater{P,O,D,B,S} <: AbstractBlockUpdater
     updates::_UpdateState{P}
 end
 
-@noinline function _run_objective_update!(u::ObjectiveUpdater{P}) where {P}
+@noinline function _update_objective!(
+    u, points::_UpdatePoints,
+    safety::_UpdateSafety,
+    force::Bool,
+    dirty_obj::Bool,
+)
     objective = u.objective
-    updates = u.updates
-
-    previous = updates.previous[]
-    current = updates.current[]
-    predicted = has_changed(objective.objective, previous.value, current.value)
-    force = updates.force_full[]
-    dirty_obj = updates.has_dirty_blocks[] && updates.dirty_objective[]
-    (updates.safety.enabled || force || dirty_obj || predicted) || return nothing
+    predicted = has_changed(objective.objective, points.previous, points.current)::Bool
+    (safety.enabled || force || dirty_obj || predicted) || return false
     numerical_change = false
     emit = u.scratch.emitter
     empty!(emit.coefficients)
     emit.constant = 0.0
-    _emit_objective_fragment!(objective.objective, emit, u.data, current.value)
+    _emit_objective_fragment!(objective.objective, emit, u.data, points.current)
     if !isequal(u.objective_offset[], emit.constant)
         u.objective_offset[] = emit.constant
-        updates.changed[] = true
         numerical_change = true
     end
     coefficients = emit.coefficients
@@ -421,13 +437,12 @@ end
     _coefficient_changes!(changed_indices, changed_values, old_coefficients, coefficients)
     if !isempty(changed_indices)
         numerical_change = true
-        updates.changed[]=true
         backend_update_objective_coefficients!(u.backend, u.scratch.objective_coefficients)
     end
     empty!(old_coefficients)
     merge!(old_coefficients, coefficients)
     _record_dirty_update_check!(
-        updates.safety,
+        safety,
         :objective,
         :objective,
         predicted,
@@ -437,6 +452,13 @@ end
         numerical_change,
         !dirty_obj && numerical_change,
     )
+    return numerical_change
+end
+
+@inline function _run_objective_update!(u::ObjectiveUpdater)
+    s = u.updates
+    dirty = s.has_dirty_blocks[] && s.dirty_objective[]
+    s.changed[] |= _update_objective!(u, _UpdatePoints(s), s.safety, s.force_full[], dirty)
     return nothing
 end
 

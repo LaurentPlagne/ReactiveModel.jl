@@ -41,19 +41,21 @@ struct _BuildVariables{D,P}
     data::D
     point::P
 end
-@noinline function (job::_BuildVariables)(block::VariableBlock)
-    b=job.buffers
-    lower_bounds=Float64[]
-    upper_bounds=Float64[]
+@noinline function (job::_BuildVariables)(block::Union{VariableBlock,_DevVariableBlock})
+    b = job.buffers
+    lower_bounds = Float64[]
+    upper_bounds = Float64[]
+    sizehint!(lower_bounds, length(block.keys))
+    sizehint!(upper_bounds, length(block.keys))
     for key in block.keys
-        lower, upper=variable_bounds(block.variable, job.data, job.point.value, key)
-        lower, upper=_domain_bounds(block.domain, lower, upper)
+        lower, upper = variable_bounds(block.variable, job.data, job.point, key)
+        lower, upper = _domain_bounds(block.domain, lower, upper)
         push!(lower_bounds, lower)
         push!(upper_bounds, upper)
         push!(b.lower_values, lower)
         push!(b.upper_values, upper)
     end
-    offset=length(b.lower_values)-length(lower_bounds)
+    offset = length(b.lower_values)-length(lower_bounds)
     push!(
         b.backend_variable_blocks,
         _BackendVariableBlock(
@@ -71,22 +73,23 @@ struct _BuildConstraints{D,P,E}
     emitter::E
 end
 function _backend_row(coefficients, rhs, sense)
-    indices=sort!(collect(keys(coefficients)))
+    indices = sort!(collect(keys(coefficients)))
     return _BackendConstraint(indices, Float64[coefficients[i] for i in indices], rhs, sense)
 end
-@noinline function (job::_BuildConstraints)(block::ConstraintBlock)
-    b, emit=job.buffers, job.emitter
-    constraints=_BackendConstraint[]
+@noinline function (job::_BuildConstraints)(block::Union{ConstraintBlock,_DevConstraintBlock})
+    b, emit = job.buffers, job.emitter
+    constraints = _BackendConstraint[]
+    sizehint!(constraints, length(block.keys))
     for key in block.keys
         empty!(emit.coefficients)
-        lhs_terms!(block.constraint, emit, job.data, job.point.value, key)
-        coefficients=copy(emit.coefficients)
-        rhs=Float64(rhs_value(block.constraint, job.data, job.point.value, key))
+        lhs_terms!(block.constraint, emit, job.data, job.point, key)
+        coefficients = copy(emit.coefficients)
+        rhs = Float64(rhs_value(block.constraint, job.data, job.point, key))
         push!(b.row_coefficients, coefficients)
         push!(b.row_rhs, rhs)
         push!(constraints, _backend_row(coefficients, rhs, block.sense))
     end
-    offset=length(b.row_rhs)-length(constraints)
+    offset = length(b.row_rhs)-length(constraints)
     push!(
         b.backend_constraint_blocks,
         _BackendConstraintBlock(offset, constraints, zeros(length(constraints))),
@@ -95,8 +98,7 @@ end
     return nothing
 end
 
-function _build_direct_data!(const_data::ConstData, workspace::Workspace, pp)
-    buffers=_assembly_buffers(workspace)
+function _reset_assembly!(buffers::_AssemblyBuffers)
     _foreach_family(
         empty!,
         (
@@ -111,27 +113,38 @@ function _build_direct_data!(const_data::ConstData, workspace::Workspace, pp)
             buffers.constraint_block_offsets,
         ),
     )
-    workspace.backend_objective=nothing
-    data=const_data.data
-    _foreach_family(_BuildVariables(buffers, data, pp), const_data.definition.variables.blocks)
-    emit=_Emitter(workspace.variable_indices, Dict{Int,Float64}())
-    _foreach_family(_BuildConstraints(buffers, data, pp, emit), const_data.definition.constraints.blocks)
-    empty!(emit.coefficients)
-    emit.constant=0.0
-    _emit_objective!(const_data.definition.objective, emit, const_data, pp)
-    workspace.objective_offset[]=emit.constant
+    return nothing
+end
+
+function _finish_assembly!(workspace, emit, sense, pp)
+    workspace.objective_offset[] = emit.constant
     merge!(workspace.objective_coefficients, emit.coefficients)
-    indices=sort!(collect(keys(workspace.objective_coefficients)))
-    objective=_BackendObjective(
+    indices = sort!(collect(keys(workspace.objective_coefficients)))
+    objective = _BackendObjective(
         _BackendObjectiveCoefficients(
             indices, Float64[workspace.objective_coefficients[i] for i in indices]
         ),
-        const_data.definition.objective.sense,
+        sense,
     )
-    workspace.backend_objective=objective
+    workspace.backend_objective = objective
     backend_set_verbose_flag!(workspace.backend; verbose=false)
     initialize!(workspace.backend, workspace.backend_variable_blocks, workspace.backend_constraint_blocks, objective)
-    workspace.built=true
-    workspace.parameter_snapshot=pp
+    workspace.built = true
+    workspace.parameter_snapshot = pp
     return nothing
+end
+
+function _build_direct_data!(const_data::ConstData, workspace::Workspace, pp)
+    buffers = _assembly_buffers(workspace)
+    _reset_assembly!(buffers)
+    workspace.backend_objective = nothing
+    data = const_data.data
+    definition = const_data.definition
+    _foreach_family(_BuildVariables(buffers, data, pp.value), definition.variables.blocks)
+    emit = _Emitter(workspace.variable_indices, Dict{Int,Float64}())
+    _foreach_family(_BuildConstraints(buffers, data, pp.value, emit), definition.constraints.blocks)
+    empty!(emit.coefficients)
+    emit.constant = 0.0
+    _emit_objective!(definition.objective, emit, const_data, pp)
+    return _finish_assembly!(workspace, emit, definition.objective.sense, pp)
 end

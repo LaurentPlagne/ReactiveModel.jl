@@ -133,6 +133,8 @@ include("core/dev_mode.jl")
 include("core/execution.jl")
 include("core/solve.jl")
 include("DSL/ast_utils.jl")
+include("DSL/dependencies.jl")
+include("DSL/parser.jl")
 include("DSL/codegen.jl")
 include("core/display.jl")
 
