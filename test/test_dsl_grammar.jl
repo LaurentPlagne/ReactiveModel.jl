@@ -114,6 +114,7 @@ end
         "n = point.n; @variable x[i in 1:n]", "p = identity(point); @variable x[i in 1:p.n]",
         "@variable x domain=point.domain", "@variable x; @variable y in [0, x]",
         "@variable x; alias = x + 1; @objective Min alias",
+        "@variable x; @constraint x x >= 1", "@variable objective", "@constraint objective 1 == 1",
         "@variable x; @variable x", "@constraint c 1 == 1; @constraint c 2 == 2",
         "@variable", "@constraint c", "@objective Min", "@external_variables",
         "@external_variables (x, 1)", "@external_variables ()", "a::Int = 1", "@unknown x", "@variable x; @constraint c (x = 1)",

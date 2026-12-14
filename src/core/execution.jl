@@ -14,6 +14,37 @@ mutable struct _ExecutionPayload{C,U,W}
     workspace::W
 end
 
+# Rebinding preserves the original workspace indices and result layout. Types
+# alone cannot prove that the ordered row and column keys still match.
+_block_rule(b::Union{VariableBlock,_DevVariableBlock}) = (b.domain, typeof(b.variable))
+_block_rule(b::Union{ConstraintBlock,_DevConstraintBlock}) = (b.sense, typeof(b.constraint))
+
+function _check_block(old, new)
+    old.name === new.name && _block_rule(old) === _block_rule(new) &&
+        eltype(old.keys) === eltype(new.keys) && isequal(old.keys, new.keys) ||
+        throw(ArgumentError("replacement must preserve schema and ordered keys of " * String(old.name)))
+    return nothing
+end
+
+function _check_blocks(old::Vector, new::Vector)
+    length(old) == length(new) || throw(ArgumentError("replacement must preserve family count"))
+    foreach(_check_block, old, new)
+end
+
+# The static adapter has already established that the tuples share a type.
+@generated function _check_blocks(old::T, new::T) where {T<:Tuple}
+    checks = [:(_check_block(getfield(old, $i), getfield(new, $i))) for i in 1:fieldcount(T)]
+    return Expr(:block, checks..., nothing)
+end
+
+function _check_replacement(vars, rows, obj, new_vars, new_rows, new_obj)
+    obj.sense === new_obj.sense && typeof(obj.objective) === typeof(new_obj.objective) ||
+        throw(ArgumentError("replacement must preserve objective sense and callback type"))
+    vars === new_vars || _check_blocks(vars, new_vars)
+    rows === new_rows || _check_blocks(rows, new_rows)
+    return nothing
+end
+
 struct _ExecutionThunk end
 
 function (::_ExecutionThunk)(payload::_ExecutionPayload{C}, command::UInt8, slot::_ExecutionArgument) where {C}
@@ -31,6 +62,10 @@ function (::_ExecutionThunk)(payload::_ExecutionPayload{C}, command::UInt8, slot
         )
     elseif command == _EXEC_REBIND
         argument isa C || throw(ArgumentError("replacement study must retain the mathematical schema and data type"))
+        old = payload.const_data.definition
+        new = (argument::C).definition
+        _check_replacement(old.variables.blocks, old.constraints.blocks, old.objective,
+                           new.variables.blocks, new.constraints.blocks, new.objective)
         payload.const_data = argument::C
     elseif command == _EXEC_DATA
         return _replace_execution_data(payload, argument, payload.const_data)

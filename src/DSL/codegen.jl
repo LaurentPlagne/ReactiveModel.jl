@@ -308,6 +308,7 @@ function _validate_model_structure(variables, constraints, setup, known_vars, da
         names = first.(families)
         length(unique(names)) == length(names) || throw(ArgumentError("duplicate family name in @model"))
     end
+    _check_family_names(first.(variables), first.(constraints))
     bindings = Set([data_sym, param_sym])
     definitions = [_validate_setup_target(_stmt_expr(s).args[1]) for s in setup]
     pending = Set(Iterators.flatten(definitions))

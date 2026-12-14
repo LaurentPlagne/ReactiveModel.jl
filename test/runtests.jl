@@ -941,3 +941,4 @@ include("test_architecture.jl")
 
 include("test_lifecycle.jl")
 include("test_execution_modes.jl")
+include("test_schema.jl")

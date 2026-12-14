@@ -13,55 +13,10 @@ const _DevSolutionVarCollection = SolutionCollection{_DevVarSolutionGroup}
 const _DevSolutionCtrCollection = SolutionCollection{_DevCtrSolutionGroup}
 const _DevKeyGroups = Tuple{_KeyIndex{Any}}
 
-struct _DevSchemaSignature
-    objective_sense::Symbol
-    objective_type::DataType
-    var_names::Vector{Symbol}
-    var_domains::Vector{Symbol}
-    var_key_types::Vector{DataType}
-    var_types::Vector{DataType}
-    ctr_names::Vector{Symbol}
-    ctr_senses::Vector{Symbol}
-    ctr_key_types::Vector{DataType}
-    ctr_types::Vector{DataType}
-end
-
-function _same_dev_schema(a::_DevSchemaSignature, b::_DevSchemaSignature)
-    return a.objective_sense === b.objective_sense &&
-           a.objective_type === b.objective_type &&
-           a.var_names == b.var_names &&
-           a.var_domains == b.var_domains &&
-           a.var_key_types == b.var_key_types &&
-           a.var_types == b.var_types &&
-           a.ctr_names == b.ctr_names &&
-           a.ctr_senses == b.ctr_senses &&
-           a.ctr_key_types == b.ctr_key_types &&
-           a.ctr_types == b.ctr_types
-end
-
 @noinline function _extract_dev_blocks(@nospecialize(definition::ProblemDefinition))
     var_col = _dev_collection(VariableCollection, definition.variables)
     ctr_col = _dev_collection(ConstraintCollection, definition.constraints)
     return var_col.blocks, ctr_col.blocks
-end
-
-@noinline function _dev_schema_signature(
-    var_blocks::Vector{_DevVariableBlock},
-    ctr_blocks::Vector{_DevConstraintBlock},
-    @nospecialize(objective::Objective),
-)
-    return _DevSchemaSignature(
-        objective.sense,
-        typeof(objective.objective),
-        Symbol[b.name for b in var_blocks],
-        Symbol[b.domain for b in var_blocks],
-        DataType[b.key_type for b in var_blocks],
-        DataType[typeof(b.variable) for b in var_blocks],
-        Symbol[b.name for b in ctr_blocks],
-        Symbol[b.sense for b in ctr_blocks],
-        DataType[b.key_type for b in ctr_blocks],
-        DataType[typeof(b.constraint) for b in ctr_blocks],
-    )
 end
 
 mutable struct _DevVariableUpdater
@@ -108,7 +63,6 @@ mutable struct _DevPayload
     data_type::DataType
     var_blocks::Vector{_DevVariableBlock}
     ctr_blocks::Vector{_DevConstraintBlock}
-    schema::_DevSchemaSignature
     updates::_DevNumericalUpdates
     workspace::Any
     state::Any
@@ -661,9 +615,8 @@ end
         argument isa ConstData && typeof(argument.data) === payload.data_type ||
             throw(ArgumentError("replacement study must retain the mathematical schema and data type"))
         new_vars, new_ctrs = _extract_dev_blocks(argument.definition)
-        new_schema = _dev_schema_signature(new_vars, new_ctrs, argument.definition.objective)
-        _same_dev_schema(payload.schema, new_schema) ||
-            throw(ArgumentError("replacement study must retain the mathematical schema and data type"))
+        _check_replacement(payload.var_blocks, payload.ctr_blocks, payload.const_data.definition.objective,
+                           new_vars, new_ctrs, argument.definition.objective)
         payload.const_data = argument
         payload.var_blocks = new_vars
         payload.ctr_blocks = new_ctrs
@@ -710,13 +663,11 @@ function _dev_execution_handle(
         _assembly_buffers(workspace),
         workspace.objective_offset,
     )
-    schema = _dev_schema_signature(var_blocks, ctr_blocks, const_data.definition.objective)
     payload = _DevPayload(
         const_data,
         D,
         var_blocks,
         ctr_blocks,
-        schema,
         updates,
         workspace,
         state,

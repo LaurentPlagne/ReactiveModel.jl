@@ -881,7 +881,8 @@ end
     ProblemDefinition(; variables, constraints, objective, mode=execution_mode())
 
 The fixed mathematical structure of an LP. `variables` and `constraints` are
-named tuples of blocks; their keys become the public mathematical family names.
+named tuples of blocks. Names must be unique across both collections.
+The name `:objective` is reserved for objective invalidation.
 `objective` is an [`Objective`](@ref).
 
 In `:dev` mode (the default), family collections use homogeneous vectors so client
@@ -895,6 +896,25 @@ struct ProblemDefinition{V<:VariableCollection,C<:ConstraintCollection,O<:Object
     variables::V
     constraints::C
     objective::O
+
+    function ProblemDefinition{V,C,O}(variables::V, constraints::C, objective::O) where {V,C,O}
+        # invalidate!(problem, name) has one namespace across all three kinds.
+        _check_family_names(keys(variables.by_name), keys(constraints.by_name))
+        return new{V,C,O}(variables, constraints, objective)
+    end
+end
+
+ProblemDefinition(v::V, c::C, o::O) where {V<:VariableCollection,C<:ConstraintCollection,O<:Objective} =
+    ProblemDefinition{V,C,O}(v, c, o)
+
+function _check_family_names(variables, constraints)
+    (:objective in variables || :objective in constraints) &&
+        throw(ArgumentError("family name :objective is reserved for objective updates"))
+    for name in variables
+        name in constraints &&
+            throw(ArgumentError("variable and constraint share family name " * String(name)))
+    end
+    return nothing
 end
 
 function _problem_definition(variables, constraints, objective, ::Val{:trim_safe})
