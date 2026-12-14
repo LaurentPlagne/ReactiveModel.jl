@@ -131,7 +131,7 @@ with HiGHS on one thread (Apple M1 Max, Julia 1.13.2, 14 December 2026).
 | JuMP, guarded updates | 1.92 s |
 | JuMP, idiomatic updates | 3.13 s |
 
-The two ReactiveModel modes overlap in [timing samples](docs/src/assets/sdp-modes-2026-12-14.toml).
+The machine was shared. Both modes overlap in [timing samples](docs/src/assets/sdp-modes-2026-12-14.toml).
 They differ most in Julia allocations. The manual also covers
 [Clp and SDDP](docs/src/tutorials/sddp-cut-pool.md),
 [parallel workspaces](docs/src/tutorials/bellman-recursion.md) and

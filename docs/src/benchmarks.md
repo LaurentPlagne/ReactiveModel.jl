@@ -35,7 +35,9 @@ same reference. The verification run recorded zero missed updates.
 | JuMP, guarded updates | 1.92 s | 1.87–2.06 s | 15,984,496 |
 | JuMP, idiomatic updates | 3.13 s | 2.79–3.20 s | 103,507,312 |
 
-The timing ranges overlap for both ReactiveModel modes and flat JuMP.
+Another multithreaded computation was running on the machine during this
+campaign. CPU contention may have affected wall times. The timing ranges
+overlap for both ReactiveModel modes and flat JuMP.
 The larger difference between the two modes is in Julia allocation volume.
 The totals cover all 3,360 solves and timing overhead. They exclude native
 solver memory. See the [raw samples, settings and checks](assets/sdp-modes-2026-12-14.toml).
