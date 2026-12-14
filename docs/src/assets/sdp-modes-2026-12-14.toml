@@ -1,0 +1,485 @@
+[dual_verification]
+fd_slope = [-36000.000005587935, -25000.0, -14000.000001396984]
+max_fd_err = 5.587935447692871e-6
+max_solver_dual_err = 3.637978807091713e-12
+rm_highs_slope = [-36000.0, -25000.0, -14000.0]
+
+[[measurements]]
+kernel_1t_alloc_bytes = 52073952
+median_ms = 1718.336125
+median_seconds = 1.718336125
+median_timed_bytes = 5.2074256e7
+median_us_per_lp = 511.40956101190477
+threads = 1
+variant = "rm_highs_dev"
+
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 52074352
+    mc_mean = 1.1671075269754436e7
+    ms = 1718.336125
+    q1 = 1.1430478200894782e7
+    seconds = 1.718336125
+    trial = 1
+    us_per_lp = 511.40956101190477
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 52074288
+    mc_mean = 1.1671075269889396e7
+    ms = 1895.668833
+    q1 = 1.1430478200900279e7
+    seconds = 1.895668833
+    trial = 2
+    us_per_lp = 564.1871526785715
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 52074256
+    mc_mean = 1.167107526972751e7
+    ms = 1726.840167
+    q1 = 1.1430478200890264e7
+    seconds = 1.726840167
+    trial = 3
+    us_per_lp = 513.9405258928571
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 52074256
+    mc_mean = 1.167107526972751e7
+    ms = 1519.546333
+    q1 = 1.1430478200890264e7
+    seconds = 1.519546333
+    trial = 4
+    us_per_lp = 452.2459324404762
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 52074256
+    mc_mean = 1.167107526972751e7
+    ms = 1716.2549170000002
+    q1 = 1.1430478200890264e7
+    seconds = 1.716254917
+    trial = 5
+    us_per_lp = 510.7901538690477
+[[measurements]]
+kernel_1t_alloc_bytes = 0
+median_ms = 1677.221458
+median_seconds = 1.677221458
+median_timed_bytes = 368.0
+median_us_per_lp = 499.1730529761905
+threads = 1
+variant = "rm_highs_trim_safe"
+
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 368
+    mc_mean = 1.1671075269754436e7
+    ms = 1667.972833
+    q1 = 1.1430478200894782e7
+    seconds = 1.667972833
+    trial = 1
+    us_per_lp = 496.4204860119048
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 368
+    mc_mean = 1.1671075269889396e7
+    ms = 1832.771917
+    q1 = 1.1430478200900279e7
+    seconds = 1.832771917
+    trial = 2
+    us_per_lp = 545.4678324404763
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 368
+    mc_mean = 1.167107526972751e7
+    ms = 1587.18775
+    q1 = 1.1430478200890264e7
+    seconds = 1.58718775
+    trial = 3
+    us_per_lp = 472.37730654761907
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 368
+    mc_mean = 1.167107526972751e7
+    ms = 1705.179083
+    q1 = 1.1430478200890264e7
+    seconds = 1.705179083
+    trial = 4
+    us_per_lp = 507.49377470238096
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 368
+    mc_mean = 1.167107526972751e7
+    ms = 1677.221458
+    q1 = 1.1430478200890264e7
+    seconds = 1.677221458
+    trial = 5
+    us_per_lp = 499.1730529761905
+[[measurements]]
+kernel_1t_alloc_bytes = 103506944
+median_ms = 3126.376458
+median_seconds = 3.126376458
+median_timed_bytes = 1.03507312e8
+median_us_per_lp = 930.4691839285715
+threads = 1
+variant = "jump_highs_idiomatic"
+
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 103507312
+    mc_mean = 1.1671075269664777e7
+    ms = 2788.467125
+    q1 = 1.1430478200888008e7
+    seconds = 2.788467125
+    trial = 1
+    us_per_lp = 829.9009300595238
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 103507312
+    mc_mean = 1.1671075269664777e7
+    ms = 3134.164459
+    q1 = 1.1430478200888008e7
+    seconds = 3.134164459
+    trial = 2
+    us_per_lp = 932.7870413690475
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 103507312
+    mc_mean = 1.1671075269664777e7
+    ms = 3199.0790420000003
+    q1 = 1.1430478200888008e7
+    seconds = 3.199079042
+    trial = 3
+    us_per_lp = 952.1068577380953
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 103507312
+    mc_mean = 1.1671075269664777e7
+    ms = 2996.328916
+    q1 = 1.1430478200888008e7
+    seconds = 2.996328916
+    trial = 4
+    us_per_lp = 891.7645583333333
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 103507312
+    mc_mean = 1.1671075269664777e7
+    ms = 3126.376458
+    q1 = 1.1430478200888008e7
+    seconds = 3.126376458
+    trial = 5
+    us_per_lp = 930.4691839285715
+[[measurements]]
+kernel_1t_alloc_bytes = 15984128
+median_ms = 1923.6514579999998
+median_seconds = 1.923651458
+median_timed_bytes = 1.5984496e7
+median_us_per_lp = 572.5153148809524
+threads = 1
+variant = "jump_highs_guarded"
+
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 15984496
+    mc_mean = 1.1671075269654935e7
+    ms = 1923.6514579999998
+    q1 = 1.1430478200892437e7
+    seconds = 1.923651458
+    trial = 1
+    us_per_lp = 572.5153148809524
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 15984496
+    mc_mean = 1.1671075269830294e7
+    ms = 1868.0104580000002
+    q1 = 1.1430478200894237e7
+    seconds = 1.868010458
+    trial = 2
+    us_per_lp = 555.955493452381
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 15984496
+    mc_mean = 1.1671075269733075e7
+    ms = 2055.294958
+    q1 = 1.143047820089066e7
+    seconds = 2.055294958
+    trial = 3
+    us_per_lp = 611.6949279761905
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 15984496
+    mc_mean = 1.1671075269654935e7
+    ms = 1882.588875
+    q1 = 1.1430478200892437e7
+    seconds = 1.882588875
+    trial = 4
+    us_per_lp = 560.2943080357143
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 15984496
+    mc_mean = 1.1671075269830294e7
+    ms = 1938.466833
+    q1 = 1.1430478200894237e7
+    seconds = 1.938466833
+    trial = 5
+    us_per_lp = 576.9246526785714
+[[measurements]]
+kernel_1t_alloc_bytes = 12212832
+median_ms = 1854.987041
+median_seconds = 1.854987041
+median_timed_bytes = 1.22132e7
+median_us_per_lp = 552.0794764880952
+threads = 1
+variant = "jump_highs_flat"
+
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 12213200
+    mc_mean = 1.1671075267106146e7
+    ms = 1854.987041
+    q1 = 1.1430478200743519e7
+    seconds = 1.854987041
+    trial = 1
+    us_per_lp = 552.0794764880952
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 12213200
+    mc_mean = 1.1671075267106146e7
+    ms = 1978.605791
+    q1 = 1.1430478200743519e7
+    seconds = 1.978605791
+    trial = 2
+    us_per_lp = 588.8707711309523
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 12213200
+    mc_mean = 1.1671075267106146e7
+    ms = 2031.643958
+    q1 = 1.1430478200743519e7
+    seconds = 2.031643958
+    trial = 3
+    us_per_lp = 604.6559398809524
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 12213200
+    mc_mean = 1.1671075267106146e7
+    ms = 1642.582375
+    q1 = 1.1430478200743519e7
+    seconds = 1.642582375
+    trial = 4
+    us_per_lp = 488.8638020833333
+    [[measurements.samples]]
+    gc_seconds = 0.0
+    julia_bytes = 12213200
+    mc_mean = 1.1671075267106146e7
+    ms = 1817.819041
+    q1 = 1.1430478200743519e7
+    seconds = 1.817819041
+    trial = 5
+    us_per_lp = 541.0175717261905
+
+[metadata]
+G = 4
+H = 24
+K = 27
+M = 64
+R = 3
+S = 8
+T = 12
+backward_lps = 2592
+cpu = "Apple M1 Max"
+execution_mode = "per_variant"
+forward_lps = 768
+highs_jll_version = "1.15.1+3"
+highs_version = "1.26.1"
+julia_threads = 1
+julia_version = "1.13.2"
+jump_version = "1.32.1"
+ncols = 340
+nrows = 126
+passes = 5
+platform = "arm64-apple-darwin27.0.0"
+threadteams_workers = 1
+total_lps = 3360
+utc = "2026-12-14T09:25:35.225"
+
+    [metadata.clp_warm_options]
+    DualTolerance = 1.0e-7
+    LogLevel = 0
+    Perturbation = 50
+    PresolveType = 1
+    PrimalTolerance = 1.0e-7
+    SolveType = 0
+
+    [metadata.highs_options]
+    parallel = "off"
+    simplex_max_concurrency = 1
+    solver = "simplex"
+    threads = 1
+
+[[parity]]
+mc_mean = 1.1671075269721866e7
+ncols = 340
+nrows = 126
+q1 = 1.1430478200892143e7
+rel_diff_mc = 9.449778994759264e-12
+rel_diff_q1 = 2.6137863760874736e-13
+threads = 1
+total_constraints = 126
+variant = "rm_highs_dev"
+[[parity]]
+mc_mean = 1.1671075269721866e7
+ncols = 340
+nrows = 126
+q1 = 1.1430478200892143e7
+rel_diff_mc = 9.449778994759264e-12
+rel_diff_q1 = 2.6137863760874736e-13
+threads = 1
+total_constraints = 126
+variant = "rm_highs_trim_safe"
+[[parity]]
+mc_mean = 1.1671075269664777e7
+ncols = 340
+nrows = 126
+q1 = 1.1430478200888008e7
+rel_diff_mc = 1.4341205864941774e-11
+rel_diff_q1 = 6.231371011320761e-13
+threads = 1
+total_constraints = 703
+variant = "jump_highs_idiomatic"
+[[parity]]
+mc_mean = 1.1671075269809505e7
+ncols = 340
+nrows = 126
+q1 = 1.143047820089663e7
+rel_diff_mc = 1.9406750869985752e-12
+rel_diff_q1 = 1.3117818159291873e-13
+threads = 1
+total_constraints = 703
+variant = "jump_highs_guarded"
+[[parity]]
+mc_mean = 1.1671075269734312e7
+ncols = 340
+nrows = 126
+q1 = 1.143047820088962e7
+rel_diff_mc = 8.38336526685429e-12
+rel_diff_q1 = 4.820187095054082e-13
+threads = 1
+total_constraints = 703
+variant = "jump_highs_flat"
+
+[safe_mode_verification]
+mc_mean = 1.1671075269832155e7
+q1 = 1.143047820089513e7
+total_missed = 0
+total_unnecessary = 0
+
+    [[safe_mode_verification.entries]]
+    changes = 0
+    checks = 3359
+    component = "bounds"
+    family = "v0"
+    missed = 0
+    unnecessary = 0
+    [[safe_mode_verification.entries]]
+    changes = 0
+    checks = 3359
+    component = "bounds"
+    family = "v"
+    missed = 0
+    unnecessary = 0
+    [[safe_mode_verification.entries]]
+    changes = 674
+    checks = 3359
+    component = "bounds"
+    family = "turb"
+    missed = 0
+    unnecessary = 0
+    [[safe_mode_verification.entries]]
+    changes = 0
+    checks = 3359
+    component = "bounds"
+    family = "spill"
+    missed = 0
+    unnecessary = 0
+    [[safe_mode_verification.entries]]
+    changes = 22
+    checks = 3359
+    component = "bounds"
+    family = "therm"
+    missed = 0
+    unnecessary = 0
+    [[safe_mode_verification.entries]]
+    changes = 0
+    checks = 3359
+    component = "bounds"
+    family = "deficit"
+    missed = 0
+    unnecessary = 0
+    [[safe_mode_verification.entries]]
+    changes = 0
+    checks = 3359
+    component = "bounds"
+    family = "theta"
+    missed = 0
+    unnecessary = 0
+    [[safe_mode_verification.entries]]
+    changes = 0
+    checks = 3359
+    component = "coefficients"
+    family = "init_stock"
+    missed = 0
+    unnecessary = 0
+    [[safe_mode_verification.entries]]
+    changes = 3233
+    checks = 3359
+    component = "rhs"
+    family = "init_stock"
+    missed = 0
+    unnecessary = 0
+    [[safe_mode_verification.entries]]
+    changes = 0
+    checks = 3359
+    component = "coefficients"
+    family = "water_bal"
+    missed = 0
+    unnecessary = 0
+    [[safe_mode_verification.entries]]
+    changes = 674
+    checks = 3359
+    component = "rhs"
+    family = "water_bal"
+    missed = 0
+    unnecessary = 0
+    [[safe_mode_verification.entries]]
+    changes = 0
+    checks = 3359
+    component = "coefficients"
+    family = "power_bal"
+    missed = 0
+    unnecessary = 0
+    [[safe_mode_verification.entries]]
+    changes = 674
+    checks = 3359
+    component = "rhs"
+    family = "power_bal"
+    missed = 0
+    unnecessary = 0
+    [[safe_mode_verification.entries]]
+    changes = 22
+    checks = 3359
+    component = "coefficients"
+    family = "bellman"
+    missed = 0
+    unnecessary = 0
+    [[safe_mode_verification.entries]]
+    changes = 22
+    checks = 3359
+    component = "rhs"
+    family = "bellman"
+    missed = 0
+    unnecessary = 0
+    [[safe_mode_verification.entries]]
+    changes = 674
+    checks = 3359
+    component = "objective"
+    family = "objective"
+    missed = 0
+    unnecessary = 0

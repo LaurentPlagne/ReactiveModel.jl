@@ -120,19 +120,19 @@ cost2 = solve_step!(s, data, p2)  # 6094.0
 
 ## Performance
 
-In the [published 3,360-LP hydro-thermal study](docs/src/benchmarks.md),
-all four implementations below used HiGHS on one thread (Apple M1 Max,
-Julia 1.13.2). These measurements cover warmed runs of this workload.
+Median of five warmed runs of the [3,360-LP hydro-thermal study](docs/src/benchmarks.md)
+with HiGHS on one thread (Apple M1 Max, Julia 1.13.2, 14 December 2026).
 
 | Implementation | Time |
 | --- | ---: |
-| ReactiveModel (`trim_safe`) | 1.59 s |
-| JuMP, flat buffers and `direct_model` | 1.72 s |
-| JuMP, guarded updates | 1.76 s |
-| JuMP, idiomatic updates | 2.52 s |
+| ReactiveModel (`dev`, default) | 1.72 s |
+| ReactiveModel (`trim_safe`) | 1.68 s |
+| JuMP, flat buffers and `direct_model` | 1.85 s |
+| JuMP, guarded updates | 1.92 s |
+| JuMP, idiomatic updates | 3.13 s |
 
-The default `dev` mode favors interactive compilation. [Compare both modes](docs/src/benchmarks.md)
-before choosing one for production. The manual also covers
+The two ReactiveModel modes overlap in [timing samples](docs/src/assets/sdp-modes-2026-12-14.toml).
+They differ most in Julia allocations. The manual also covers
 [Clp and SDDP](docs/src/tutorials/sddp-cut-pool.md),
 [parallel workspaces](docs/src/tutorials/bellman-recursion.md) and
 [native compilation](docs/src/guide/trimming.md).
