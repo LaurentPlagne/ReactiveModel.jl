@@ -6,7 +6,8 @@ import ReactiveModel: JClpBackend, _backend_data, _backend_constraint_bounds,
     _BackendObjective, _BackendObjectiveCoefficients, _similar_backend,
     initialize!, backend_set_verbose_flag!, backend_set_objective_sense!,
     backend_change_col_bounds!, backend_change_cols_bounds!, update_variable_block_bounds!,
-    update_constraint_rhs!, backend_update_objective_coefficients!, backend_solve!,
+    update_constraint_rhs!, update_constraint_variable_coefficients!,
+    backend_update_objective_coefficients!, backend_solve!,
     backend_reset_basis!, backend_objective_value, backend_primal_value, backend_dual_value
 
 JClpBackend() = JClpBackend(JClp.ClpSimplexModel(), JClp.BasisCache(), :not_solved, false)
@@ -15,8 +16,12 @@ _similar_backend(::JClpBackend) = JClpBackend()
 backend_set_verbose_flag!(::JClpBackend; verbose::Bool) = nothing
 
 function backend_reset_basis!(backend::JClpBackend)
+    if backend.model.ncols > 0 || backend.model.nrows > 0
+        JClp.reset_model!(backend.model)
+    end
+    JClp.reset_cache!(backend.basis_cache)
+    backend.status = :not_solved
     backend.warm_start = false
-    backend.basis_cache = JClp.BasisCache()
     return nothing
 end
 
@@ -34,7 +39,7 @@ function initialize!(backend::JClpBackend, variables::Vector{_BackendVariableBlo
         data.row_lower, data.row_upper; obj_sense=_objective_sense(objective.op))
     backend.status = :not_solved
     backend.warm_start = false
-    backend.basis_cache = JClp.BasisCache()
+    JClp.reset_cache!(backend.basis_cache)
     return nothing
 end
 
@@ -78,6 +83,15 @@ function update_constraint_rhs!(backend::JClpBackend, constraint::_BackendConstr
         backend.warm_start = false
     end
     return JClp.set_row_bounds!(model, row, lower, upper)
+end
+
+function update_constraint_variable_coefficients!(backend::JClpBackend, row::Int, constraint::_BackendConstraint)
+    model = backend.model
+    for (column, coefficient) in zip(constraint.variable_indices, constraint.variable_coefficients)
+        JClp.set_coefficient!(model, row, column, coefficient)
+    end
+    backend.status = :not_solved
+    return nothing
 end
 
 function backend_update_objective_coefficients!(backend::JClpBackend, coefficients::_BackendObjectiveCoefficients)
