@@ -1,0 +1,1207 @@
+[[cases]]
+case = "Dispatch"
+columns = 2
+points = 2
+rows = 1
+solves_per_sample = 2000
+
+    [[cases.backends]]
+    backend = "HiGHS"
+    median_julia_bytes_per_solve = 0.0
+    median_us_per_solve = 34.7288125
+
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.069457625
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.069802667
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.069441333
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.069578333
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.069691958
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.069357125
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.07121
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.069213583
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.069522166
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.069289334
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.0693495
+
+        [cases.backends.validation]
+        max_absolute_objective_error = 0.0
+    [[cases.backends]]
+    backend = "Clp"
+    median_julia_bytes_per_solve = 0.0
+    median_us_per_solve = 3.8279375
+
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.007619917
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.007643625
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.007709958
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.007655875
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.007731875
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.007655542
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.007996792
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.007676959
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.007690833
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.007620083
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.007653125
+
+        [cases.backends.validation]
+        max_absolute_objective_error = 0.0
+    [[cases.backends]]
+    backend = "JClp"
+    median_julia_bytes_per_solve = 672.0
+    median_us_per_solve = 1.7387080000000001
+
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 1344000
+        seconds = 0.003466
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 1344000
+        seconds = 0.003452375
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 1344000
+        seconds = 0.003477416
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 1344000
+        seconds = 0.003519084
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 1344000
+        seconds = 0.003469791
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 1344000
+        seconds = 0.003559958
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 1344000
+        seconds = 0.003521375
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 1344000
+        seconds = 0.003593125
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 1344000
+        seconds = 0.003466959
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 1344000
+        seconds = 0.003423917
+        [[cases.backends.samples]]
+        checksum = 1.0355e7
+        gc_seconds = 0.0
+        julia_bytes = 1344000
+        seconds = 0.003575834
+
+        [cases.backends.validation]
+        max_absolute_objective_error = 0.0
+[[cases]]
+case = "Network"
+columns = 3
+points = 2
+rows = 3
+solves_per_sample = 2000
+
+    [[cases.backends]]
+    backend = "HiGHS"
+    median_julia_bytes_per_solve = 0.0
+    median_us_per_solve = 39.0629375
+
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.078036666
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.078007792
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.0783175
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.078152208
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.078208584
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.078245083
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.077790292
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.078125875
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.078307792
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.077991875
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.07795975
+
+        [cases.backends.validation]
+        max_absolute_objective_error = 0.0
+    [[cases.backends]]
+    backend = "Clp"
+    median_julia_bytes_per_solve = 0.0
+    median_us_per_solve = 4.77775
+
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.009412
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.009613334
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.00957
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.009534541
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.009401917
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.009574791
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.009451167
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.00951275
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.009558125
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.0095555
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.009582959
+
+        [cases.backends.validation]
+        max_absolute_objective_error = 0.0
+    [[cases.backends]]
+    backend = "JClp"
+    median_julia_bytes_per_solve = 704.0
+    median_us_per_solve = 2.3999580000000003
+
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 1408000
+        seconds = 0.004765542
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 1408000
+        seconds = 0.00494175
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 1408000
+        seconds = 0.004743417
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 1408000
+        seconds = 0.005011208
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 1408000
+        seconds = 0.004938375
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 1408000
+        seconds = 0.004705833
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 1408000
+        seconds = 0.004769458
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 1408000
+        seconds = 0.004799916
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 1408000
+        seconds = 0.004938
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 1408000
+        seconds = 0.004743666
+        [[cases.backends.samples]]
+        checksum = 360000.0
+        gc_seconds = 0.0
+        julia_bytes = 1408000
+        seconds = 0.004926042
+
+        [cases.backends.validation]
+        max_absolute_objective_error = 0.0
+[[cases]]
+case = "Reservoir"
+columns = 11
+points = 2
+rows = 5
+solves_per_sample = 2000
+
+    [[cases.backends]]
+    backend = "HiGHS"
+    median_julia_bytes_per_solve = 0.0
+    median_us_per_solve = 260.49883350000005
+
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.521512333
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.520500875
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.520999875
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.520782584
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.520941417
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.523156334
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.52023025
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.522714375
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.520997667
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.520335709
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.522367667
+
+        [cases.backends.validation]
+        max_absolute_objective_error = 0.0
+    [[cases.backends]]
+    backend = "Clp"
+    median_julia_bytes_per_solve = 0.0
+    median_us_per_solve = 6.767021
+
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.013550875
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.013558542
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.013380333
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.013671708
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.013576916
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.013396542
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.013314
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.013363583
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.013534042
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.01332325
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.01391475
+
+        [cases.backends.validation]
+        max_absolute_objective_error = 0.0
+    [[cases.backends]]
+    backend = "JClp"
+    median_julia_bytes_per_solve = 768.0
+    median_us_per_solve = 3.9392085000000003
+
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 1536000
+        seconds = 0.007780875
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 1536000
+        seconds = 0.007859292
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 1536000
+        seconds = 0.007691416
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 1536000
+        seconds = 0.008045333
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 1536000
+        seconds = 0.007878417
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 1536000
+        seconds = 0.008079125
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 1536000
+        seconds = 0.007757916
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 1536000
+        seconds = 0.007973709
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 1536000
+        seconds = 0.007932375
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 1536000
+        seconds = 0.007840375
+        [[cases.backends.samples]]
+        checksum = 3.65e6
+        gc_seconds = 0.0
+        julia_bytes = 1536000
+        seconds = 0.00795025
+
+        [cases.backends.validation]
+        max_absolute_objective_error = 0.0
+[[cases]]
+case = "ValleySmall"
+columns = 50
+points = 288
+rows = 44
+solves_per_sample = 288
+
+    [[cases.backends]]
+    backend = "HiGHS"
+    median_julia_bytes_per_solve = 0.0
+    median_us_per_solve = 245.70920138888889
+
+        [[cases.backends.samples]]
+        checksum = 250922.78254012758
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.070697125
+        [[cases.backends.samples]]
+        checksum = 250922.78254012755
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.07078625
+        [[cases.backends.samples]]
+        checksum = 250922.78254012758
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.07076425
+        [[cases.backends.samples]]
+        checksum = 250922.78254012755
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.070687084
+        [[cases.backends.samples]]
+        checksum = 250922.78254012758
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.07103975
+        [[cases.backends.samples]]
+        checksum = 250922.78254012755
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.070679625
+        [[cases.backends.samples]]
+        checksum = 250922.78254012758
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.070698417
+        [[cases.backends.samples]]
+        checksum = 250922.78254012755
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.071076125
+        [[cases.backends.samples]]
+        checksum = 250922.78254012758
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.070418834
+        [[cases.backends.samples]]
+        checksum = 250922.78254012755
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.070827833
+        [[cases.backends.samples]]
+        checksum = 250922.78254012758
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.071906375
+
+        [cases.backends.validation]
+        max_absolute_objective_error = 1.2505552149377763e-11
+        max_scaled_primal_residual = 2.070565940925917e-14
+    [[cases.backends]]
+    backend = "Clp"
+    median_julia_bytes_per_solve = 0.0
+    median_us_per_solve = 33.66941666666666
+
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.009840208
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.009681333
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.009693834
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.00969075
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.009887375
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.009867125
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.00970525
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.009639333
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.009696792
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.010011417
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.009593125
+
+        [cases.backends.validation]
+        max_absolute_objective_error = 1.2505552149377763e-11
+        max_scaled_primal_residual = 1.0017763568394002e-12
+    [[cases.backends]]
+    backend = "JClp"
+    median_julia_bytes_per_solve = 1568.0
+    median_us_per_solve = 24.38165625
+
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 451584
+        seconds = 0.007022833
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 451584
+        seconds = 0.007238083
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 451584
+        seconds = 0.006978583
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 451584
+        seconds = 0.006984791
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 451584
+        seconds = 0.007145833
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 451584
+        seconds = 0.00693975
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 451584
+        seconds = 0.007144584
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 451584
+        seconds = 0.007021917
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 451584
+        seconds = 0.006959042
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 451584
+        seconds = 0.007070667
+        [[cases.backends.samples]]
+        checksum = 250922.7825401276
+        gc_seconds = 0.0
+        julia_bytes = 451584
+        seconds = 0.006992625
+
+        [cases.backends.validation]
+        max_absolute_objective_error = 1.2505552149377763e-11
+        max_scaled_primal_residual = 1.6632379036781455e-16
+[[cases]]
+case = "ValleyMedium"
+columns = 172
+points = 288
+rows = 102
+solves_per_sample = 288
+
+    [[cases.backends]]
+    backend = "HiGHS"
+    median_julia_bytes_per_solve = 0.0
+    median_us_per_solve = 266.5166388888889
+
+        [[cases.backends.samples]]
+        checksum = 269820.449536472
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.076458375
+        [[cases.backends.samples]]
+        checksum = 269820.449536472
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.076942792
+        [[cases.backends.samples]]
+        checksum = 269820.449536472
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.076851167
+        [[cases.backends.samples]]
+        checksum = 269820.449536472
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.076756792
+        [[cases.backends.samples]]
+        checksum = 269820.449536472
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.077027333
+        [[cases.backends.samples]]
+        checksum = 269820.449536472
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.076689042
+        [[cases.backends.samples]]
+        checksum = 269820.449536472
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.076195125
+        [[cases.backends.samples]]
+        checksum = 269820.449536472
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.07701825
+        [[cases.backends.samples]]
+        checksum = 269820.449536472
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.07650925
+        [[cases.backends.samples]]
+        checksum = 269820.449536472
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.076539833
+        [[cases.backends.samples]]
+        checksum = 269820.449536472
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.077069792
+
+        [cases.backends.validation]
+        max_absolute_objective_error = 9.094947017729282e-13
+        max_scaled_primal_residual = 3.885780586188048e-15
+    [[cases.backends]]
+    backend = "Clp"
+    median_julia_bytes_per_solve = 0.0
+    median_us_per_solve = 59.71556944444444
+
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.017161917
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.017305167
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.017120417
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.017076916
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.017535333
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.017144791
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.017448375
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.017380666
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.017198084
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.017162292
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.017234917
+
+        [cases.backends.validation]
+        max_absolute_objective_error = 9.094947017729282e-13
+        max_scaled_primal_residual = 1.0580765963063028e-15
+    [[cases.backends]]
+    backend = "JClp"
+    median_julia_bytes_per_solve = 3072.0
+    median_us_per_solve = 45.645833333333336
+
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 884736
+        seconds = 0.013455417
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 884736
+        seconds = 0.013134958
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 884736
+        seconds = 0.013162042
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 884736
+        seconds = 0.013119459
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 884736
+        seconds = 0.013070375
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 884736
+        seconds = 0.013281084
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 884736
+        seconds = 0.013146
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 884736
+        seconds = 0.013003125
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 884736
+        seconds = 0.013047208
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 884736
+        seconds = 0.013204209
+        [[cases.backends.samples]]
+        checksum = 269820.4495364719
+        gc_seconds = 0.0
+        julia_bytes = 884736
+        seconds = 0.013153792
+
+        [cases.backends.validation]
+        max_absolute_objective_error = 9.094947017729282e-13
+        max_scaled_primal_residual = 1.0580765963063028e-15
+[[cases]]
+case = "ValleyLarge"
+columns = 390
+points = 288
+rows = 236
+solves_per_sample = 288
+
+    [[cases.backends]]
+    backend = "HiGHS"
+    median_julia_bytes_per_solve = 0.0
+    median_us_per_solve = 446.98452083333336
+
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.128721041
+        [[cases.backends.samples]]
+        checksum = 771644.3056323213
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.128731542
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.128260875
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.128291916
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.128154959
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.128794875
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.12874525
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.131039625
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.145966417
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.128186
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.129473541
+
+        [cases.backends.validation]
+        max_absolute_objective_error = 2.2737367544323206e-12
+        max_scaled_primal_residual = 8.942545538745998e-14
+    [[cases.backends]]
+    backend = "Clp"
+    median_julia_bytes_per_solve = 0.0
+    median_us_per_solve = 222.80468749999997
+
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.0642085
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.063874791
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.064258292
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.063875458
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.06416775
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.064187709
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.063940292
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.082038167
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.064200917
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.063984375
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 0
+        seconds = 0.06358675
+
+        [cases.backends.validation]
+        max_absolute_objective_error = 2.2737367544323206e-12
+        max_scaled_primal_residual = 2.1316282072803006e-14
+    [[cases.backends]]
+    backend = "JClp"
+    median_julia_bytes_per_solve = 6192.0
+    median_us_per_solve = 190.385125
+
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 1783296
+        seconds = 0.055136
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 1783296
+        seconds = 0.054699458
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 1783296
+        seconds = 0.054830916
+        [[cases.backends.samples]]
+        checksum = 771644.3056323213
+        gc_seconds = 0.0
+        julia_bytes = 1783296
+        seconds = 0.055171833
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 1783296
+        seconds = 0.054654959
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 1783296
+        seconds = 0.055232458
+        [[cases.backends.samples]]
+        checksum = 771644.3056323213
+        gc_seconds = 0.0
+        julia_bytes = 1783296
+        seconds = 0.055292584
+        [[cases.backends.samples]]
+        checksum = 771644.3056323213
+        gc_seconds = 0.0
+        julia_bytes = 1783296
+        seconds = 0.054839083
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 1783296
+        seconds = 0.054570875
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 1783296
+        seconds = 0.054793416
+        [[cases.backends.samples]]
+        checksum = 771644.3056323214
+        gc_seconds = 0.0
+        julia_bytes = 1783296
+        seconds = 0.054594708
+
+        [cases.backends.validation]
+        max_absolute_objective_error = 2.2737367544323206e-12
+        max_scaled_primal_residual = 2.1316282072803006e-14
+
+[metadata]
+allocation_scope = "Julia heap allocations; native allocations excluded"
+architecture = "aarch64"
+cpu = "Apple M1 Max"
+jclp_revision = "a24d4a893ee38ebfc2971e70131f86424a5eb878"
+julia = "1.13.2"
+julia_threads = 1
+manifest_sha256 = "3870f796fd0f47122de3dfeb599e092ee5477a5b5d90ae38ad9fc2db5faa9c34"
+os = "Darwin"
+passes = 11
+reactivemodel_dirty = true
+reactivemodel_revision = "ad2a984a9e119a17b3ecd21fc2d27dae5190981d"
+scope = "serial warmed updates and solves through ReactiveModel.objective_value with each backend's defaults"
+utc = "2026-11-24T22:20:59.235"
+valley_scenarios = 32
+valley_stocks_per_scenario = 9
+
+    [metadata.solver_versions]
+    Clp_jll = "100.1700.1100+0"
+    HiGHS_jll = "1.15.1+3"
+    JClp = "0.1.0"

@@ -30,26 +30,28 @@ function git_output(args...; fallback="unavailable")
     end
 end
 
+function valley_primal_vector(sol, l)
+    x = zeros(l.ncols)
+    for r in eachindex(l.initial_volume)
+        x[l.initial_volume[r]] = RM.primal(sol, :initial_volumes, r)
+    end
+    for k in CartesianIndices(l.volume)
+        x[l.volume[k]] = RM.primal(sol, :volumes, Tuple(k))
+    end
+    for k in CartesianIndices(l.debit)
+        x[l.debit[k]] = RM.primal(sol, :debits, Tuple(k))
+    end
+    for k in CartesianIndices(l.group_debit)
+        l.group_debit[k] == 0 && continue
+        x[l.group_debit[k]] = RM.primal(sol, :group_debits, Tuple(k))
+    end
+    x[l.vB] = RM.primal(sol, :vB)
+    return x
+end
+
 function primal_vector(models, path, point)
-    l = models.l
     if path in (:rm_highs, :rm_clp)
-        sol = RM.solve(getproperty(models, path), point)
-        x = zeros(l.ncols)
-        for r in eachindex(l.initial_volume)
-            x[l.initial_volume[r]] = RM.primal(sol, :initial_volumes, r)
-        end
-        for k in CartesianIndices(l.volume)
-            x[l.volume[k]] = RM.primal(sol, :volumes, Tuple(k))
-        end
-        for k in CartesianIndices(l.debit)
-            x[l.debit[k]] = RM.primal(sol, :debits, Tuple(k))
-        end
-        for k in CartesianIndices(l.group_debit)
-            l.group_debit[k] == 0 && continue
-            x[l.group_debit[k]] = RM.primal(sol, :group_debits, Tuple(k))
-        end
-        x[l.vB] = RM.primal(sol, :vB)
-        return x
+        return valley_primal_vector(RM.solve(getproperty(models, path), point), models.l)
     end
     state = getproperty(models, path)
     path === :moi ? MOI.get(state.optimizer, MOI.VariablePrimal(), state.x) : JuMP.value.(state.x)

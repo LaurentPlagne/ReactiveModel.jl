@@ -135,6 +135,7 @@ HiGHSBackend
 TinyHiGHSBackend
 ClpBackend
 ClpJLBackend
+JClpBackend
 CPLEXBackend
 XpressBackend
 set_backend_option!

@@ -17,6 +17,20 @@ using ReactiveModel
     end
 end
 
+@testset "JClp extension trigger" begin
+    if Base.get_extension(ReactiveModel, :ReactiveModelJClpExt) === nothing
+        @test_throws ArgumentError JClpBackend()
+    end
+end
+
+if Base.find_package("JClp") !== nothing
+    include("test_jclp.jl")
+else
+    @testset "Optional JClp integration (not installed)" begin
+        @test_skip false
+    end
+end
+
 # Run this same file from an environment with TinyHiGHS to exercise the extension.
 if Base.find_package("TinyHiGHS") !== nothing
     import TinyHiGHS

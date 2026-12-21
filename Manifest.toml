@@ -2,7 +2,7 @@
 
 julia_version = "1.13.2"
 manifest_format = "2.1"
-project_hash = "3981184e5aa413f78f9552a037635e707c4e66c7"
+project_hash = "52553645d7b239d79155e8d7fb96df858de66e66"
 
 [[deps.Artifacts]]
 uuid = "56f22d72-fd6d-98f1-02f0-08ddc0907c33"
@@ -114,12 +114,14 @@ version = "0.1.0"
     [deps.ReactiveModel.extensions]
     ReactiveModelCPLEXExt = "CPLEX"
     ReactiveModelClpJLExt = "ClpJL"
+    ReactiveModelJClpExt = "JClp"
     ReactiveModelTinyHiGHSExt = "TinyHiGHS"
     ReactiveModelXpressExt = "Xpress"
 
     [deps.ReactiveModel.weakdeps]
     CPLEX = "a076750e-1247-5638-91d2-ce28b192dca0"
     ClpJL = "bd6f2244-ecb2-4e02-8a7d-5555878ecfb8"
+    JClp = "42859c3e-f634-4e60-ba07-ac3804ac16e3"
     TinyHiGHS = "e3bf2cee-ebdb-4187-a929-02449a8c6d58"
     Xpress = "9e70acf3-d6c9-5be6-b5bd-4e2c73e3e054"
 

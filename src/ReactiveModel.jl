@@ -30,6 +30,7 @@ export AbstractBackend,
     TinyHiGHSBackend,
     ClpBackend,
     ClpJLBackend,
+    JClpBackend,
     XpressBackend,
     CPLEXBackend,
     initialize!,
@@ -125,6 +126,7 @@ include("Backends/HiGHSBackend.jl")
 include("Backends/TinyHiGHSBackend.jl")
 include("Backends/ClpBackend.jl")
 include("Backends/ClpJLBackend.jl")
+include("Backends/JClpBackend.jl")
 include("Backends/XpressBackend.jl")
 include("Backends/CPLEXBackend.jl")
 include("core/assembly.jl")
