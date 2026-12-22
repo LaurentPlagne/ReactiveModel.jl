@@ -43,22 +43,8 @@ function initialize!(backend::JClpBackend, variables::Vector{_BackendVariableBlo
     return nothing
 end
 
-# The warm-start driver retains the old bound side of nonbasic variables.
-function _bound_type_changed(old_lower, old_upper, lower, upper)
-    return isfinite(old_lower) != isfinite(lower) || isfinite(old_upper) != isfinite(upper)
-end
-
-function _reopened_bound(model, i, lower, upper)
-    return lower != upper && JClp._sb_get_status(model.status[i]) == JClp.CLP_STATUS_IS_FIXED
-end
-
 function backend_change_col_bounds!(backend::JClpBackend, i::Int, lower::Float64, upper::Float64)
-    model = backend.model
-    if backend.warm_start && (_bound_type_changed(model.col_lower[i], model.col_upper[i], lower, upper) ||
-                              _reopened_bound(model, i, lower, upper))
-        backend.warm_start = false
-    end
-    return JClp.set_col_bounds!(model, i, lower, upper)
+    return JClp.set_col_bounds!(backend.model, i, lower, upper)
 end
 
 function backend_change_cols_bounds!(backend::JClpBackend, indices::Vector{Int},
@@ -77,19 +63,13 @@ function update_variable_block_bounds!(backend::JClpBackend, block::_BackendVari
 end
 
 function update_constraint_rhs!(backend::JClpBackend, constraint::_BackendConstraint, row::Int)
-    model = backend.model
     lower, upper = _backend_constraint_bounds(constraint)
-    if backend.warm_start && _bound_type_changed(model.row_lower[row], model.row_upper[row], lower, upper)
-        backend.warm_start = false
-    end
-    return JClp.set_row_bounds!(model, row, lower, upper)
+    return JClp.set_row_bounds!(backend.model, row, lower, upper)
 end
 
 function update_constraint_variable_coefficients!(backend::JClpBackend, row::Int, constraint::_BackendConstraint)
-    model = backend.model
-    for (column, coefficient) in zip(constraint.variable_indices, constraint.variable_coefficients)
-        JClp.set_coefficient!(model, row, column, coefficient)
-    end
+    JClp.set_row_coefficients!(backend.model, row, constraint.variable_indices,
+                              constraint.variable_coefficients)
     backend.status = :not_solved
     return nothing
 end
@@ -132,10 +112,10 @@ function _solve!(model, basis_cache, warm_start)
         return JClp.CLP_STATUS_PRIMAL_INFEAS
     end
     max_iterations = model.max_iterations
-    status = JClp.reoptimize!(model; warm_start, cold_presolve=false,
+    status = JClp.reoptimize!(model; warm_start, cold_presolve=true,
                                defer_warm_perturbation=true, basis_cache, max_iterations)
     if warm_start && status != JClp.CLP_STATUS_OPTIMAL
-        return JClp.reoptimize!(model; warm_start=false, cold_presolve=false,
+        return JClp.reoptimize!(model; warm_start=false, cold_presolve=true,
                                  defer_warm_perturbation=true, basis_cache, max_iterations)
     end
     return status
